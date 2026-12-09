@@ -1,0 +1,149 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+ResolveAI is a multi-tenant B2B support workspace. Customers submit tickets through an organization's portal, staff request AI reply suggestions that are grounded in that org's own knowledge base, cited, and checked by an evidence gate, and a human must approve every AI-written public reply.
+
+## Source of truth
+
+- `docs/PRD.md` (v1.0) defines product requirements, release tiers (R1-A → R1-B → R1.1 → Later) and decisions D1–D12. Requirement IDs (`TEN-3`, `AI-6`, `NTF-1`, …) are stable; cite them in code comments, tests and commits.
+- `docs/ARCHITECTURE.md` defines the stack, module boundaries, security model and milestones (§16).
+- Both documents are approved. **Do not edit either unless the user explicitly asks.** If code and docs disagree, raise it rather than silently diverging.
+- Build in milestone order (§16). The repo is currently in **Milestone 0** (foundation): no product feature logic yet.
+
+## Engineering workflow
+
+I am a solo developer building this project while learning professional software engineering practices.
+
+For every implementation task:
+
+1. **Inspect:** Examine relevant existing files and documentation before proposing changes.
+2. **Explain:** Briefly explain the objective and why the change is needed.
+3. **Plan:** Propose a small, specific implementation plan, including files affected.
+4. **Approve:** Wait for my explicit approval before modifying files.
+5. **Implement:** Make only the approved changes. Avoid unrelated refactoring.
+6. **Verify:** Run relevant build, lint and test commands. Never claim success without actual results.
+7. **Summarize:** Explain what changed, why, verification results and any remaining risks.
+
+Additional rules:
+- Explain important technical decisions in beginner-friendly language.
+- Do not generate large batches of unexplained code.
+- Do not introduce dependencies or change architecture without approval.
+- Never commit, push, deploy or modify finalized product/architecture documents without explicit approval.
+- If an architecture decision is unclear, stop and ask rather than guessing.
+
+## Repository layout and current state
+
+pnpm workspace (`pnpm-workspace.yaml`: `apps/*`, `packages/*`), Node ≥ 24, pnpm 12. One lockfile at the root.
+
+- `apps/api`: NestJS 12 REST API (stock scaffold so far). ESM. Vitest + Supertest, oxlint, Prettier. It has its own `CLAUDE.md` (an architecture precedence note) and NestJS skills in `apps/api/.claude/skills/`; read `apps/api/CLAUDE.md` and the relevant skills when working there. `apps/api/AGENTS.md` is generated NestJS guidance that doesn't need to be read.
+- `apps/web`: React 19 + Vite + TypeScript (stock scaffold so far). ESLint. No test runner yet.
+- `apps/worker`: a TypeScript Node process (Milestone 0 skeleton). `createWorker()` in `src/worker.ts` runs an empty tick loop with graceful shutdown; outbox polling replaces the tick in Milestone 4. Configured by `WORKER_POLL_INTERVAL_MS` (default 5000).
+- `packages/*`: not created yet. Planned per ARCHITECTURE §4: `database`, `domain`, `validation`, `application`, `ai`, `shared`, `config`. Create a package only when it gets its first real code.
+
+Not set up yet: shared config, `.env.example`, CI (GitHub Actions), and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
+
+## Commands
+
+Standard verification, from the repo root: `pnpm check` runs lint, typecheck, test and build across all apps, in that order, and stops at the first failure. Each step is also its own root script (`pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`). Run a single app with `--filter`:
+
+```bash
+pnpm install                                  # from repo root
+
+# API (apps/api)
+pnpm --filter api start:dev                   # watch mode, listens on PORT (default 3000)
+pnpm --filter api build
+pnpm --filter api lint                        # oxlint --type-aware
+pnpm --filter api test                        # unit tests (*.spec.ts beside the code)
+pnpm --filter api test:e2e                    # test/*.e2e-spec.ts
+pnpm --filter api exec vitest run src/app.controller.spec.ts   # single file
+pnpm --filter api exec vitest run -t "name of test"           # single test by name
+
+# Web (apps/web)
+pnpm --filter web dev
+pnpm --filter web build                       # tsc -b && vite build
+pnpm --filter web lint
+
+# Worker (apps/worker)
+pnpm --filter worker dev                      # node --watch src/main.ts (Node runs the TypeScript directly)
+pnpm --filter worker build                    # tsc -> dist/
+pnpm --filter worker start                    # node dist/main.js (build first)
+pnpm --filter worker typecheck
+pnpm --filter worker lint                     # oxlint --type-aware
+pnpm --filter worker test
+pnpm --filter worker exec vitest run src/worker.spec.ts       # single file
+```
+
+## Code conventions that aren't obvious
+
+- The API is ESM-only: relative imports end in `.js`, there is no `__dirname` (use `import.meta.dirname`), and mocks are `vi.fn()`, not `jest.fn()`.
+- The worker's relative imports end in `.ts` (Node runs the source directly in dev); `tsc` rewrites them to `.js` on build (`rewriteRelativeImportExtensions`). Its tsconfig has `erasableSyntaxOnly`, so syntax Node can't strip, such as `enum`, is rejected.
+- `apps/api/AGENTS.md` suggests NestJS Observe, `@nestjs/outbox`, `@nestjs/bullmq` and similar packages. **ARCHITECTURE.md overrides it.** Use structured logs with OpenTelemetry console export (no hosted telemetry), an application-owned PostgreSQL outbox (no Redis/BullMQ), and Drizzle ORM.
+- Domain code must not import NestJS, Drizzle, provider SDKs or vendor types. Vendors (Gemini, Supabase Auth, Supabase Storage, email) sit behind application-owned interfaces, each with a fake for tests.
+
+## Architecture rules that span modules
+
+These come from ARCHITECTURE.md and are enforced by tests. Read the cited sections before touching the related code.
+
+- **Processes:** web → API (REST, `/api/v1`) → PostgreSQL. The API writes business state and an outbox row in the same transaction; the worker claims outbox rows (`FOR UPDATE SKIP LOCKED`), reloads state and re-checks tenant context. Long-running work (ingestion, embeddings, AI runs, email) never runs inside an HTTP request. Job payloads are IDs only, never authorization (§3.2, §8).
+- **Tenant isolation (§7.3, §11.2, PRD TEN-1–7):**
+  - The org comes from the URL slug (`/app/:orgSlug`, `/portal/:orgSlug`) and is checked against an active membership; never trust a header or body field for it.
+  - Application-level org scoping is the primary control; PostgreSQL RLS is defense in depth.
+  - Tenant context is set only with transaction-local `set_config('app.current_org_id', …, true)`, never at session level.
+  - The runtime DB role `resolveai_app` has no `BYPASSRLS`, isn't a superuser and owns no tables; migrations run as `resolveai_owner`.
+  - Another org's resource returns 404; a forbidden action on a visible resource returns 403; invalid input or an invalid transition returns 422.
+- **Auth (§6.3):** Supabase Auth is called only by the API. The browser never holds Supabase tokens or keys. Sessions live in API-set `HttpOnly`/`Secure`/`SameSite=Lax` cookies, with an `Origin` check plus a synchronizer CSRF token. Memberships and roles live in ResolveAI's own tables.
+- **Storage (§7.6):** Supabase Storage is reached through a stateless privileged client with the secret key that never forwards a user JWT. Every put, signed URL and delete first loads and authorizes the owning metadata row. Object keys are never accepted from clients. Nothing secret may go in `VITE_*` variables.
+- **AI (§9):** Gemini is the only provider; there is no fallback. Suggestions are generated only on demand. The flow is: tenant-scoped pgvector retrieval → relevance gate (no LLM call if it fails) → cited draft → citations validated in code → separate verification call → evidence-quality score (EQS) → withhold and auto-escalate below the threshold. The approve endpoint is the **only** path that posts AI text publicly (D1, AI-8). Never show the EQS as a number or percentage.
+- **Demo vs. R1:** the public demo runs on free tiers with synthetic data only, no email delivery, and a Gemini free tier that does not meet NFR-SEC-5. Don't present demo behaviour as completed R1-B functionality.
+
+
+## Git Safety Policy
+
+Git operations are controlled exclusively by the user.
+
+- Never execute Git commands that modify repository state.
+- Never run `git add`, `git commit`, `git push`, `git pull`, `git fetch`, `git merge`, `git rebase`, `git reset`, `git checkout`, `git switch`, `git stash`, `git clean`, `git cherry-pick`, or `git revert`.
+- Never create, delete, rename, or modify branches, tags, remotes, Git configuration, or Git hooks.
+- Never modify `.git` internals.
+- Never use scripts, alternative shells, other tools, or indirect methods to bypass these restrictions.
+- Read-only Git commands are allowed: `git status`, `git diff`, `git log`, and `git show`.
+- The user personally handles staging, committing, pushing, pulling, merging, and all other Git state changes.
+- If a task appears to require a prohibited Git operation, stop and explain the situation.
+
+## File and Change Safety
+
+- Inspect existing files before proposing changes.
+- Never modify, overwrite, rename, or delete files without explicit user approval.
+- Before implementation, identify every file that will be affected and explain why.
+- Implement only the changes explicitly approved by the user.
+- Never delete or overwrite existing work to simplify implementation.
+- Do not modify finalized PRD or architecture documents without explicit approval.
+- Never read, print, expose, or copy real secret values from environment files or credential stores.
+- Never place real credentials, API keys, tokens, or passwords in source code, logs, documentation, or example files.
+- Use placeholders for secrets in `.env.example`.
+
+## Dependency Safety
+
+- Never install, uninstall, upgrade, downgrade, or replace dependencies without explicit approval.
+- Before proposing a dependency change, explain why it is needed and identify affected package manifests and lockfiles.
+- Prefer existing dependencies and project capabilities when they reasonably solve the problem.
+- Never independently change package managers or regenerate lockfiles.
+
+## Database and Infrastructure Safety
+
+- Do not initialize or configure a database, ORM, migration system, or database provider before the corresponding milestone is approved.
+- Never create, modify, run, or delete database migrations without explicit approval.
+- Never run destructive database commands such as reset, drop, truncate, or destructive SQL without explicit approval.
+- Never deploy, modify production infrastructure, change hosting configuration, or alter CI/CD workflows without explicit approval.
+- If an operation could affect production or persistent user data, stop and ask first.
+
+## Approval Boundary
+
+- Approval of an implementation plan does not authorize additional changes discovered during implementation.
+- If implementation reveals an unexpected requirement, dependency, architecture decision, or additional file modification, stop and ask.
+- Never interpret silence as approval.
+- Never claim an operation succeeded unless its actual result has been verified.
+- If verification fails, report the exact failure instead of hiding or working around it.
