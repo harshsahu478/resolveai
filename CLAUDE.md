@@ -43,7 +43,7 @@ pnpm workspace (`pnpm-workspace.yaml`: `apps/*`, `packages/*`), Node ≥ 24, pnp
 - `apps/worker`: a TypeScript Node process (Milestone 0 skeleton). `createWorker()` in `src/worker.ts` runs an empty tick loop with graceful shutdown; outbox polling replaces the tick in Milestone 4. Configured by `WORKER_POLL_INTERVAL_MS` (default 5000).
 - `packages/*`: not created yet. Planned per ARCHITECTURE §4: `database`, `domain`, `validation`, `application`, `ai`, `shared`, `config`. Create a package only when it gets its first real code.
 
-Not set up yet: shared config, `.env.example`, CI (GitHub Actions), and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
+Not set up yet: shared config and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
 
 ## Commands
 
