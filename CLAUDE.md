@@ -41,7 +41,8 @@ pnpm workspace (`pnpm-workspace.yaml`: `apps/*`, `packages/*`), Node ≥ 24, pnp
 - `apps/api`: NestJS 12 REST API (stock scaffold so far). ESM. Vitest + Supertest, oxlint, Prettier. It has its own `CLAUDE.md` (an architecture precedence note) and NestJS skills in `apps/api/.claude/skills/`; read `apps/api/CLAUDE.md` and the relevant skills when working there. `apps/api/AGENTS.md` is generated NestJS guidance that doesn't need to be read.
 - `apps/web`: React 19 + Vite + TypeScript (stock scaffold so far). ESLint. No test runner yet.
 - `apps/worker`: a TypeScript Node process (Milestone 0 skeleton). `createWorker()` in `src/worker.ts` runs an empty tick loop with graceful shutdown; outbox polling replaces the tick in Milestone 4. Configured by `WORKER_POLL_INTERVAL_MS` (default 5000).
-- `packages/*`: not created yet. Planned per ARCHITECTURE §4: `database`, `domain`, `validation`, `application`, `ai`, `shared`, `config`. Create a package only when it gets its first real code.
+- `packages/database` (`@resolveai/database`): `createDatabase(url)` returns a Drizzle + `pg` pool with `ping()` and `close()`. Compiled to `dist/` (Node won't strip types under `node_modules`); `prepare` builds it on `pnpm install` and the API's `start:dev` rebuilds it. No schema or migrations yet.
+- Other `packages/*` are planned per ARCHITECTURE §4: `domain`, `validation`, `application`, `ai`, `shared`, `config`. Create a package only when it gets its first real code.
 
 Not set up yet: shared config and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
 
