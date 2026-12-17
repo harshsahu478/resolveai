@@ -1,6 +1,7 @@
 # Milestone 0 quality gate (ARCHITECTURE §15.3): lint, typecheck, unit tests and
 # production builds for web, API and worker, via the root `pnpm check` script.
-# Later milestones add database, tenant-isolation and security jobs here.
+# Integration tests run against a disposable PostgreSQL 18 service container.
+# Later milestones add migration, tenant-isolation and security jobs here.
 name: CI
 
 on:
@@ -21,6 +22,26 @@ jobs:
     name: Lint, typecheck, test and build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+
+    # Disposable PostgreSQL for integration tests. It exists only for this job,
+    # holds no data and can't be reached from outside the runner. The values
+    # below are CI-only throwaway credentials, not secrets (ARCHITECTURE §15.4).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: resolveai
+          POSTGRES_USER: resolveai_ci
+          POSTGRES_PASSWORD: ci-only-throwaway-password
+        ports:
+          - 5432:5432
+        # Steps start only after the database accepts connections.
+        options: >-
+          --health-cmd "pg_isready -U resolveai_ci -d resolveai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
@@ -41,4 +62,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run quality gates
+        env:
+          # Points at the disposable service container above; CI-only, not a secret.
+          DATABASE_URL: postgres://resolveai_ci:ci-only-throwaway-password@localhost:5432/resolveai
         run: pnpm check

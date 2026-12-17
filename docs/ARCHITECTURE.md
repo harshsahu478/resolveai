@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 |
+| Version | 1.6 |
 | Status | Recommended zero-cost portfolio-demo baseline |
-| Date | 2026-12-05 |
+| Date | 2026-12-17 |
 | Product source of truth | `PRD.md` v1.0 |
 | Supersedes | `ARCHITECTURE_v0.2.md` and older architecture drafts where this document explicitly finalizes or clarifies a decision |
 | Architecture style | Modular monolith in a pnpm monorepo; separately runnable web, API and worker applications |
@@ -1055,6 +1055,7 @@ A failed tenant-isolation, security or core workflow test blocks merge.
 - Keep secrets in the deployment platform's secret manager/environment configuration.
 - Commit `.env.example` with variable names and safe placeholders only.
 - Never commit `.env`, provider keys, database URLs or signing secrets.
+- Exception: CI-only credentials and database URLs for an isolated, disposable service container (for example the PostgreSQL service in GitHub Actions) may be committed in the workflow, provided they are throwaway values that are not used anywhere else, grant access to no persistent or real data, and are labelled as CI-only. This exception never covers real database URLs, provider keys or signing secrets.
 - Validate required environment variables at process startup.
 - Use separate credentials per environment and least-privilege database roles.
 - Rotate compromised credentials and document the process before pilot.
@@ -1240,6 +1241,7 @@ If a future architecture change affects product behavior, data access, AI autono
 | 1.3 | 2026-12-05 | Focused verification of auth, cookies, notifications and storage (see §20.3). PRD unchanged at v1.0. |
 | 1.4 | 2026-12-05 | NTF-1 measurement stages and Storage credential/RLS clarification (see §20.4). PRD unchanged at v1.0. |
 | 1.5 | 2026-12-05 | Secret-key RLS caveat, runtime DB role, security acceptance tests (see §20.5). PRD unchanged at v1.0. |
+| 1.6 | 2026-12-17 | §15.4: CI-only disposable service-container credentials clarification (see §20.6). PRD unchanged at v1.0. |
 
 ### 20.1 Version 1.1 change summary
 
@@ -1281,3 +1283,8 @@ If a future architecture change affects product behavior, data access, AI autono
 - **§11.2:** named the runtime role `resolveai_app` and the owner role `resolveai_owner`, with their attributes; RLS is enabled and forced with `USING`/`WITH CHECK`. Documented how each transaction sets context (per PRD TEN-3) and that RLS identity doesn't use `auth.uid()`. Listed the unresolved implementation decisions.
 - **§13.3 (new):** security acceptance tests S1–S9 with evidence levels.
 - **§18:** item 13 references S8; added item 14. PRD scope, requirements and tiers unchanged.
+
+### 20.6 Version 1.6 change summary
+
+- **§15.4:** CI-only credentials and database URLs for an isolated, disposable service container (such as the GitHub Actions PostgreSQL service used for integration tests, §15.3) may be committed in the workflow, provided they are throwaway, unused elsewhere, grant access to no persistent or real data, and are labelled as CI-only. The rule against committing real database URLs, provider keys and signing secrets is unchanged.
+- No other sections changed. PRD scope, requirements and tiers unchanged.
