@@ -36,6 +36,20 @@
       "when": 1797607201478,
       "tag": "0004_tenant_context_and_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797608560530,
+      "tag": "0005_audit_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797608567088,
+      "tag": "0006_audit_events_grants_and_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -70,7 +70,8 @@ describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration
     const tables = await rows(sql`
       select c.relname as name, pg_catalog.pg_get_userbyid(c.relowner) as owner
       from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'resolveai' and c.relkind = 'r' order by c.relname`);
+      where n.nspname = 'resolveai' and c.relkind = 'r'
+        and c.relname in ('users', 'organizations', 'memberships') order by c.relname`);
     expect(tables).toEqual([
       { name: 'memberships', owner: 'resolveai_owner' },
       { name: 'organizations', owner: 'resolveai_owner' },
@@ -80,7 +81,8 @@ describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration
     const types = await rows(sql`
       select t.typname as name, pg_catalog.pg_get_userbyid(t.typowner) as owner
       from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid = t.typnamespace
-      where n.nspname = 'resolveai' and t.typtype = 'e' order by t.typname`);
+      where n.nspname = 'resolveai' and t.typtype = 'e'
+        and t.typname in ('membership_role', 'membership_status') order by t.typname`);
     expect(types).toEqual([
       { name: 'membership_role', owner: 'resolveai_owner' },
       { name: 'membership_status', owner: 'resolveai_owner' },

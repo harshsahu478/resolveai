@@ -221,6 +221,8 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
           select tablename as table, policyname as policy, cmd, roles::text as roles
           from pg_catalog.pg_policies where schemaname = 'resolveai' order by tablename, policyname`),
       ).toEqual([
+        { table: 'audit_events', policy: 'audit_events_insert', cmd: 'INSERT', roles: '{resolveai_app}' },
+        { table: 'audit_events', policy: 'audit_events_select', cmd: 'SELECT', roles: '{resolveai_app}' },
         { table: 'memberships', policy: 'memberships_insert', cmd: 'INSERT', roles: '{resolveai_app}' },
         { table: 'memberships', policy: 'memberships_select', cmd: 'SELECT', roles: '{resolveai_app}' },
         { table: 'memberships', policy: 'memberships_update', cmd: 'UPDATE', roles: '{resolveai_app}' },
@@ -343,7 +345,7 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
             (!table.has_organization_id && table.table !== 'organizations'),
         );
       expect(problems).toEqual([]);
-      expect(tables.map((table) => table.table)).toEqual(['memberships', 'organizations', 'users']);
+      expect(tables.map((table) => table.table)).toEqual(['audit_events', 'memberships', 'organizations', 'users']);
     });
 
     it('users has exactly the columns reviewed for running without RLS', async () => {
