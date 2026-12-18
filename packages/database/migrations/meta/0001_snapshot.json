@@ -1,0 +1,20 @@
+{
+  "id": "2dbfc7d0-e119-4498-b3c5-216d90651623",
+  "prevId": "93c5304c-0bfd-44c9-9976-6f51840d6678",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {},
+  "enums": {},
+  "schemas": {
+    "resolveai": "resolveai"
+  },
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
