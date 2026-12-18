@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.9 |
+| Version | 1.10 |
 | Status | Recommended zero-cost portfolio-demo baseline |
 | Date | 2026-12-18 |
 | Product source of truth | `PRD.md` v1.0 |
@@ -848,6 +848,11 @@ Public replies remain approval-required under D1. Consequential customer-impacti
 - **TEN-1 tenant root and allowlist.** `organizations` has no `organization_id`: its `id` is its organization key, and the TEN-1 schema check treats it that way. `users` is on the TEN-1 allowlist and has no RLS while it holds only IDs and timestamps. A test pins its columns, so adding one forces an RLS review.
 - **Owner under FORCE.** `FORCE ROW LEVEL SECURITY` also applies to the table owner, and the policies are only for `resolveai_app`, so `resolveai_owner` sees 0 rows in tenant tables. A future data migration (for example a backfill) needs its own reviewed plan.
 - **Accepted disclosure.** Slugs are globally unique, so attempting to create an organization reveals whether a slug is already taken. This is accepted: slugs appear in public portal URLs anyway.
+- **Audit log (M1-4, AUD-1).** `resolveai.audit_events` is append-only for `resolveai_app`, which has SELECT and INSERT only, and it is under RLS like the other tenant tables. Its `organization_id` defaults to `current_org_id()` and the insert policy checks it, so an event always belongs to the transaction's organization. Events are written with `recordAuditEvent` inside the same `TenantTransaction` as the change they record. The actor (a user or the system) is checked in application code, not by RLS, because organization creation runs in a system context but records its user as the actor. Who may read the log (Admins, PRD §3.3) is enforced in the application layer. No trigger guards the table against its owner: under FORCE the owner has 0 rows to update or delete, but as the trusted migration owner it can still `TRUNCATE` or alter the table; revisit with DATA-3. Open items:
+  - *Retention (DATA-3):* deleting old audit rows is impossible for the runtime role by design, so the retention job needs its own reviewed mechanism (for example a separate maintenance role).
+  - *Anonymization (DATA-2):* "keep the actor ID, drop the name and email" works only if names and emails are never stored. The table holds only the actor's ID, and `before`/`after` may hold only IDs and changed fields; each event type's tests must check this.
+  - *Failed or denied actions:* their events can't be written inside the business transaction, because it rolls back. They need a separate transaction (relevant for AUD-5).
+  - *Deleting an organization:* `organization_id … ON DELETE RESTRICT` blocks deleting an organization that has audit rows. Plan this together with DATA-3.
 - **Unresolved implementation decisions:** (1) the Supabase connection path (direct connection or Supavisor pooler in transaction mode) and confirming that transaction-local settings behave as TEN-4 requires on it; (2) confirming on hosted Supabase that a custom `LOGIN` role with these attributes can be created and that the connection string uses it.
 - Migration credentials are separate from runtime credentials.
 - Tenant context is transaction-local.
@@ -1259,6 +1264,7 @@ If a future architecture change affects product behavior, data access, AI autono
 | 1.7 | 2026-12-18 | §15.1 and §16: Supabase CLI local stack recorded as deferred; shared Vitest preset deferred (see §20.7). PRD unchanged at v1.0. |
 | 1.8 | 2026-12-18 | §11.2: owner role attributes and why, passwords outside migrations, explicit grants, migration-history schema; §18 item 14: hosted PostgreSQL version check (see §20.8). PRD unchanged at v1.0. |
 | 1.9 | 2026-12-18 | §11.2: tenant context helper, context functions, RLS policies, TEN-1 tenant root, owner under FORCE, slug disclosure; §18 item 14 narrowed (see §20.9). PRD unchanged at v1.0. |
+| 1.10 | 2026-12-18 | §11.2: append-only audit log design and its open items (see §20.10). PRD unchanged at v1.0. |
 
 ### 20.1 Version 1.1 change summary
 
@@ -1325,3 +1331,8 @@ If a future architecture change affects product behavior, data access, AI autono
 - **§11.2:** resolved unresolved items (1) and (2) with the M1-3 implementation: the three context helpers with branded transaction types and an in-transaction active-membership check; the NULL-safe context functions; the policy rules, including user-only visibility only when no org is set; the scope of RLS (the tenant boundary only, with role-based restrictions in the application layer); `organizations` as the TEN-1 tenant root and `users` on the allowlist without RLS; the owner seeing 0 rows under FORCE; and the accepted slug-existence disclosure. Portal slug lookup for non-members is deferred to Milestone 2.
 - **§18 item 14:** narrowed to the hosted-Supabase checks that remain.
 - These record implementation choices within the existing decisions (TEN-1–8, §7.3, §11.2). PRD scope, requirements and tiers unchanged.
+
+### 20.10 Version 1.10 change summary
+
+- **§11.2 audit log (new):** `audit_events` is append-only for the runtime role under RLS; its organization comes from the transaction's context; events are written in the same transaction as the change; actor and read-access checks are in the application layer; no owner trigger for now. Open items recorded: DATA-3 retention, DATA-2 anonymization, events for failed or denied actions, and organization deletion.
+- These record implementation choices within the existing decisions (AUD-1, AUD-2, §7.3, §11.2). PRD scope, requirements and tiers unchanged.

@@ -4,3 +4,4 @@ export { resolveai } from './resolveai.js';
 export { users } from './users.js';
 export { organizations } from './organizations.js';
 export { membershipRole, membershipStatus, memberships } from './memberships.js';
+export { auditActorType, auditEvents } from './audit-events.js';
