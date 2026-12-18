@@ -1,0 +1,10 @@
+{
+  "name": "@resolveai/config",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Shared TypeScript and oxlint configuration for the Node apps and packages (ARCHITECTURE §4).",
+  "exports": {
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./oxlint.json": "./oxlint.json"
+  }
+}

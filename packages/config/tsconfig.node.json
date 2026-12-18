@@ -1,0 +1,12 @@
+{
+  // Options shared by every Node project (API, worker, packages).
+  // Projects extend this file and add only what is specific to them.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "skipLibCheck": true
+  }
+}

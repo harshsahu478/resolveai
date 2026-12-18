@@ -42,9 +42,10 @@ pnpm workspace (`pnpm-workspace.yaml`: `apps/*`, `packages/*`), Node ≥ 24, pnp
 - `apps/web`: React 19 + Vite + TypeScript (stock scaffold so far). ESLint. No test runner yet.
 - `apps/worker`: a TypeScript Node process (Milestone 0 skeleton). `createWorker()` in `src/worker.ts` runs an empty tick loop with graceful shutdown; outbox polling replaces the tick in Milestone 4. Configured by `WORKER_POLL_INTERVAL_MS` (default 5000).
 - `packages/database` (`@resolveai/database`): `createDatabase(url)` returns a Drizzle + `pg` pool with `ping()` and `close()`. Compiled to `dist/` (Node won't strip types under `node_modules`); `prepare` builds it on `pnpm install` and the API's `start:dev` rebuilds it. No schema or migrations yet.
-- Other `packages/*` are planned per ARCHITECTURE §4: `domain`, `validation`, `application`, `ai`, `shared`, `config`. Create a package only when it gets its first real code.
+- `packages/config` (`@resolveai/config`): config files only, no code or scripts. `tsconfig.node.json` holds the TypeScript options shared by every Node project (target/lib ES2023, nodenext, strict); `oxlint.json` holds the shared oxlint rules. The API, worker and `packages/database` extend both (`"extends": "@resolveai/config/tsconfig.node.json"`, and `"extends": ["./node_modules/@resolveai/config/oxlint.json"]` in `.oxlintrc.json`) and keep only their own options locally. A new Node package should do the same. `apps/web` keeps its own Vite TypeScript setup and ESLint.
+- Other `packages/*` are planned per ARCHITECTURE §4: `domain`, `validation`, `application`, `ai`, `shared`. Create a package only when it gets its first real code.
 
-Not set up yet: shared config and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
+Not set up yet: a shared Vitest config (only the API has one; add a preset to `packages/config` when a second project needs custom Vitest settings) and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
 
 ## Commands
 

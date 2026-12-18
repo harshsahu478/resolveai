@@ -199,6 +199,9 @@ importers:
       '@nestjs/testing':
         specifier: ^12.0.1
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
+      '@resolveai/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -284,6 +287,9 @@ importers:
 
   apps/worker:
     devDependencies:
+      '@resolveai/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -300,6 +306,8 @@ importers:
         specifier: ^4.1.2
         version: 4.1.12(@types/node@24.19.4)(@vitest/coverage-v8@4.1.12)(vite@8.4.1(@types/node@24.19.4))
 
+  packages/config: {}
+
   packages/database:
     dependencies:
       drizzle-orm:
@@ -309,6 +317,9 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
+      '@resolveai/config':
+        specifier: workspace:*
+        version: link:../config
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4

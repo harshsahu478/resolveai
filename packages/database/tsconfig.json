@@ -1,12 +1,7 @@
 {
+  "extends": "@resolveai/config/tsconfig.node.json",
   "compilerOptions": {
-    "target": "ES2023",
-    "lib": ["ES2023"],
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
     "types": ["node"],
-    "strict": true,
-    "skipLibCheck": true,
 
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
