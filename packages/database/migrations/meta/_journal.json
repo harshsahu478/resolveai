@@ -15,6 +15,20 @@
       "when": 1797601548917,
       "tag": "0001_app_role_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797605199552,
+      "tag": "0002_identity_and_tenancy",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797605208150,
+      "tag": "0003_identity_and_tenancy_grants",
+      "breakpoints": true
     }
   ]
 }
