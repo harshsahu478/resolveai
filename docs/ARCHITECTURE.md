@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 |
+| Version | 1.7 |
 | Status | Recommended zero-cost portfolio-demo baseline |
-| Date | 2026-12-17 |
+| Date | 2026-12-18 |
 | Product source of truth | `PRD.md` v1.0 |
 | Supersedes | `ARCHITECTURE_v0.2.md` and older architecture drafts where this document explicitly finalizes or clarifies a decision |
 | Architecture style | Modular monolith in a pnpm monorepo; separately runnable web, API and worker applications |
@@ -1015,6 +1015,7 @@ These are initial targets from the PRD, not guarantees. Measure them in staging 
 Maintain at least:
 
 - **Local:** Supabase CLI local stack (PostgreSQL + pgvector, Auth, Storage and its mail catcher); web/API/worker run locally as separate processes.
+  - *Current state (deviation, v1.7):* the Supabase CLI local stack is **deferred and not implemented**; Supabase remains the target for local development and for the hosted environments described here. Local development currently uses PostgreSQL running in WSL2 on the developer machine, and CI uses a disposable PostgreSQL service container in GitHub Actions (§15.3). Reason: current work needs only PostgreSQL. Supabase Auth, Storage and the mail catcher aren't needed yet, and the development machine can't run Docker, which the Supabase CLI requires. No Supabase integration exists yet, and no Auth, Storage or email code or fakes exist yet either: fakes for tests are planned (Test/CI below) and are built with those features. Revisit this before the first milestone that needs a Supabase-specific service locally, at the latest Milestone 2 (Supabase Auth), and before test S8 (§13.3). pgvector is added to local and CI PostgreSQL when Milestone 4 needs it.
 - **Test/CI:** isolated PostgreSQL services with migrations applied from scratch. Auth, storage, email and AI use fakes, except where a test deliberately runs against the local Supabase stack.
 - **Staging:** production-like managed services, test email destination and provider credentials with safe limits.
 - **Public portfolio demo:** Supabase Free (PostgreSQL/Auth/Storage), Render Free API service with co-located demo worker, Cloudflare Pages frontend and Gemini API free tier. These are hobby/demo tiers, not production infrastructure. Demo limitations: synthetic data only (§9.2.1), no email delivery (§6.4), pre-seeded verified accounts.
@@ -1070,8 +1071,8 @@ Follow the PRD release tiers and dependency order. Do not build future autonomy 
 
 - pnpm workspace and app/package skeleton.
 - React/Vite web, NestJS API and Node worker boot successfully.
-- Shared TypeScript, lint and test configuration.
-- Supabase CLI local stack for PostgreSQL + pgvector, Auth, Storage and mail catcher.
+- Shared TypeScript, lint and test configuration. *Shared TypeScript and lint config are in `packages/config`; a shared Vitest preset is deferred until a second project needs custom Vitest settings.*
+- Supabase CLI local stack for PostgreSQL + pgvector, Auth, Storage and mail catcher. *Deferred (v1.7); see §15.1, current state.*
 - CI runs lint, typecheck and builds.
 
 **Exit:** all three apps run locally; CI is green; no product feature logic yet.
@@ -1242,6 +1243,7 @@ If a future architecture change affects product behavior, data access, AI autono
 | 1.4 | 2026-12-05 | NTF-1 measurement stages and Storage credential/RLS clarification (see §20.4). PRD unchanged at v1.0. |
 | 1.5 | 2026-12-05 | Secret-key RLS caveat, runtime DB role, security acceptance tests (see §20.5). PRD unchanged at v1.0. |
 | 1.6 | 2026-12-17 | §15.4: CI-only disposable service-container credentials clarification (see §20.6). PRD unchanged at v1.0. |
+| 1.7 | 2026-12-18 | §15.1 and §16: Supabase CLI local stack recorded as deferred; shared Vitest preset deferred (see §20.7). PRD unchanged at v1.0. |
 
 ### 20.1 Version 1.1 change summary
 
@@ -1288,3 +1290,9 @@ If a future architecture change affects product behavior, data access, AI autono
 
 - **§15.4:** CI-only credentials and database URLs for an isolated, disposable service container (such as the GitHub Actions PostgreSQL service used for integration tests, §15.3) may be committed in the workflow, provided they are throwaway, unused elsewhere, grant access to no persistent or real data, and are labelled as CI-only. The rule against committing real database URLs, provider keys and signing secrets is unchanged.
 - No other sections changed. PRD scope, requirements and tiers unchanged.
+
+### 20.7 Version 1.7 change summary
+
+- **§15.1:** recorded the current local environment as a deviation. The Supabase CLI local stack is deferred and not implemented: local development uses PostgreSQL in WSL2 and CI uses the GitHub Actions PostgreSQL service. No Supabase integration, and no Auth, Storage or email code or fakes, exist yet. Revisit at the latest in Milestone 2 and before test S8.
+- **§16 Milestone 0:** marked the Supabase CLI local stack as deferred, and recorded that the shared Vitest preset is deferred while shared TypeScript and lint config live in `packages/config`.
+- The Supabase target architecture (§0.1, §1.1, §6.3, §6.4, §7.6, §13.3) is unchanged: the local stack is deferred, not abandoned. No decisions changed. PRD scope, requirements and tiers unchanged.
