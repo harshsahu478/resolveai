@@ -3,40 +3,15 @@
 // The RLS half of S4 (SET row_security = off against a tenant table) arrives with the first
 // tenant table in M1-3.
 //
-// DATABASE_URL (as resolveai_app) comes from the shell, or else from packages/database/.env.
-// Only that one key is read from the file; the migration owner's URL is never loaded here.
-// Locally the suite skips without it; in CI (CI=true) a missing URL fails instead.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
+// DATABASE_URL (as resolveai_app) comes from the shell, or else from packages/database/.env
+// (see testing/integration.ts). Locally the suite skips without it; in CI (CI=true) a missing URL
+// fails instead.
 import { type SQL, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from './client.js';
-
-function readAppDatabaseUrl(): string | undefined {
-  const fromShell = process.env.DATABASE_URL;
-  if (fromShell) return fromShell;
-  try {
-    return parseEnv(readFileSync(resolve(import.meta.dirname, '../.env'), 'utf8')).DATABASE_URL;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
-}
+import { attempt as attemptIn, inCi, readAppDatabaseUrl } from './testing/integration.js';
 
 const databaseUrl = readAppDatabaseUrl();
-// GitHub Actions sets CI=true.
-const inCi = process.env.CI === 'true';
-
-/** The SQLSTATE of a failed query. Drizzle wraps driver errors, so the code may be on `cause`. */
-function sqlState(error: unknown): string {
-  const own = (error as { code?: unknown } | null)?.code;
-  if (typeof own === 'string') return own;
-  const fromCause = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
-  return typeof fromCause === 'string' ? fromCause : 'unknown';
-}
-
-class AttemptSucceeded extends Error {}
 
 describe.skipIf(!databaseUrl && !inCi)('database roles (integration, TEN-5, needs DATABASE_URL)', () => {
   let database: Database;
@@ -60,15 +35,7 @@ describe.skipIf(!databaseUrl && !inCi)('database roles (integration, TEN-5, need
    * succeeds (a table, a SET ROLE) leaves nothing behind on the pooled connection.
    */
   async function attempt(statement: string): Promise<string> {
-    try {
-      await database.db.transaction(async (tx) => {
-        await tx.execute(sql.raw(statement));
-        throw new AttemptSucceeded();
-      });
-    } catch (error) {
-      return error instanceof AttemptSucceeded ? 'succeeded' : sqlState(error);
-    }
-    return 'succeeded';
+    return attemptIn(database, (tx) => tx.execute(sql.raw(statement)));
   }
 
   it('T0: connects as resolveai_app (so the checks below are about the runtime role)', async () => {
