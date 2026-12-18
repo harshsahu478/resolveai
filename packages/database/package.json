@@ -25,6 +25,7 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@resolveai/config": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
     "oxlint": "^1.58.0",

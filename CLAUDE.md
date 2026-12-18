@@ -11,7 +11,7 @@ ResolveAI is a multi-tenant B2B support workspace. Customers submit tickets thro
 - `docs/PRD.md` (v1.0) defines product requirements, release tiers (R1-A → R1-B → R1.1 → Later) and decisions D1–D12. Requirement IDs (`TEN-3`, `AI-6`, `NTF-1`, …) are stable; cite them in code comments, tests and commits.
 - `docs/ARCHITECTURE.md` defines the stack, module boundaries, security model and milestones (§16).
 - Both documents are approved. **Do not edit either unless the user explicitly asks.** If code and docs disagree, raise it rather than silently diverging.
-- Build in milestone order (§16). The repo is currently in **Milestone 0** (foundation): no product feature logic yet.
+- Build in milestone order (§16). Milestone 0 (foundation) is complete, with two scope items deferred (ARCHITECTURE §15.1, §16). Work is in **Milestone 1** (tenancy, database security and audit foundation), which hasn't started yet: no product feature logic yet.
 
 ## Engineering workflow
 
@@ -38,13 +38,18 @@ Additional rules:
 
 pnpm workspace (`pnpm-workspace.yaml`: `apps/*`, `packages/*`), Node ≥ 24, pnpm 12. One lockfile at the root.
 
-- `apps/api`: NestJS 12 REST API (stock scaffold so far). ESM. Vitest + Supertest, oxlint, Prettier. It has its own `CLAUDE.md` (an architecture precedence note) and NestJS skills in `apps/api/.claude/skills/`; read `apps/api/CLAUDE.md` and the relevant skills when working there. `apps/api/AGENTS.md` is generated NestJS guidance that doesn't need to be read.
+- `apps/api`: NestJS 12 REST API. `apps/api` now includes configuration validation, a PostgreSQL database module, and a `/health/ready` endpoint with database connectivity checks. ESM. Vitest + Supertest, oxlint, Prettier. It has its own `CLAUDE.md` (an architecture precedence note) and NestJS skills in `apps/api/.claude/skills/`; read `apps/api/CLAUDE.md` and the relevant skills when working there. `apps/api/AGENTS.md` is generated NestJS guidance that doesn't need to be read.
 - `apps/web`: React 19 + Vite + TypeScript (stock scaffold so far). ESLint. No test runner yet.
 - `apps/worker`: a TypeScript Node process (Milestone 0 skeleton). `createWorker()` in `src/worker.ts` runs an empty tick loop with graceful shutdown; outbox polling replaces the tick in Milestone 4. Configured by `WORKER_POLL_INTERVAL_MS` (default 5000).
 - `packages/database` (`@resolveai/database`): `createDatabase(url)` returns a Drizzle + `pg` pool with `ping()` and `close()`. Compiled to `dist/` (Node won't strip types under `node_modules`); `prepare` builds it on `pnpm install` and the API's `start:dev` rebuilds it. No schema or migrations yet.
-- Other `packages/*` are planned per ARCHITECTURE §4: `domain`, `validation`, `application`, `ai`, `shared`, `config`. Create a package only when it gets its first real code.
+- `packages/config` (`@resolveai/config`): config files only, no code or scripts. `tsconfig.node.json` holds the TypeScript options shared by every Node project (target/lib ES2023, nodenext, strict); `oxlint.json` holds the shared oxlint rules. The API, worker and `packages/database` extend both (`"extends": "@resolveai/config/tsconfig.node.json"`, and `"extends": ["./node_modules/@resolveai/config/oxlint.json"]` in `.oxlintrc.json`) and keep only their own options locally. A new Node package should do the same. `apps/web` keeps its own Vite TypeScript setup and ESLint.
+- Other `packages/*` are planned per ARCHITECTURE §4: `domain`, `validation`, `application`, `ai`, `shared`. Create a package only when it gets its first real code.
 
-Not set up yet: shared config and the local Supabase stack. Docker and the Supabase CLI are not installed on the dev machine.
+Databases: local development uses PostgreSQL 18 running in WSL2 (Ubuntu); the API reads its URL from `apps/api/.env`, and WSL must be running for the integration test to pass locally. CI uses a disposable PostgreSQL 18 service container in GitHub Actions. There is no pgvector yet (Milestone 4).
+
+Not set up yet (both deferred, ARCHITECTURE v1.7):
+- The Supabase CLI local stack (§15.1). Supabase is still the target architecture, but no Supabase integration exists yet, and there is no Auth, Storage or email code, and no fakes for them. Docker and the Supabase CLI are not installed on the dev machine. Revisit at the latest in Milestone 2.
+- A shared Vitest preset (§16). Only the API has a Vitest config; add a preset to `packages/config` when a second project needs custom Vitest settings.
 
 ## Commands
 
