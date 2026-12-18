@@ -14,6 +14,9 @@ export interface DatabaseOptions {
   onIdleError?: (error: Error) => void;
 }
 
+/** A Drizzle transaction on the pool, as passed to the callback of `db.transaction(work)`. */
+export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
+
 export interface Database {
   /** Drizzle query builder over the pool. */
   readonly db: NodePgDatabase;
