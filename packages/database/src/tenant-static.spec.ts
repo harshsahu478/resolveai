@@ -9,6 +9,9 @@
 //
 // setTestContext (testing/integration.ts) sets any context with no checks at all, so outside its
 // own file it may appear only in test files (*.spec.ts).
+//
+// @resolveai/database/testing (testing/fixtures.ts) writes fixture rows, so only test files
+// (*.spec.ts) may import it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +23,8 @@ const systemContextAllowlist = new Set([
   'packages/database/src/tenant.ts', // defines it
   'packages/database/src/index.ts', // exports it
   'packages/database/src/tenant.spec.ts', // unit tests
-  'packages/database/src/tenant-isolation.integration.spec.ts', // fixtures and RLS tests
+  'packages/database/src/tenant-isolation.integration.spec.ts', // RLS tests
+  'packages/database/src/testing/fixtures.ts', // shared test fixtures (test-only export)
   thisFile,
 ]);
 
@@ -72,5 +76,12 @@ describe('tenant context static checks', () => {
     expect(users).toContain('packages/database/src/testing/integration.ts');
     const allowed = (file: string) => file === 'packages/database/src/testing/integration.ts' || file.endsWith('.spec.ts');
     expect(users.filter((file) => !allowed(file))).toEqual([]);
+  });
+
+  it('@resolveai/database/testing is imported only by test files', () => {
+    const users = files
+      .filter((file) => file !== thisFile)
+      .filter((file) => read(file).includes('@resolveai/database/testing'));
+    expect(users.filter((file) => !file.endsWith('.spec.ts'))).toEqual([]);
   });
 });
