@@ -1,11 +1,16 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { createValidationPipe } from './app-setup.js';
+import { HttpErrorFilter } from './common/http-error.filter.js';
 import { DatabaseModule } from './database/database.module.js';
+import { TenancyModule } from './tenancy/tenancy.module.js';
 
 @Module({
-  imports: [DatabaseModule],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [DatabaseModule, TenancyModule],
+  providers: [
+    // As providers rather than app.useGlobal*(), so the testing module applies them too.
+    { provide: APP_PIPE, useFactory: createValidationPipe },
+    { provide: APP_FILTER, useClass: HttpErrorFilter },
+  ],
 })
 export class AppModule {}

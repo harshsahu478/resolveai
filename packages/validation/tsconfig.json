@@ -1,0 +1,12 @@
+{
+  "extends": "@resolveai/config/tsconfig.node.json",
+  "compilerOptions": {
+    "types": ["node"],
+
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+
+    "noEmit": true
+  },
+  "include": ["src"]
+}

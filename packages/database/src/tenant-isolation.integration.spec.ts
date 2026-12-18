@@ -3,9 +3,9 @@
 // The API half of S1/S2 (404 for another org's resources) arrives with the first endpoints.
 //
 // Fixtures: TEN-4 needs data that survives across separate transactions, and resolveai_app has
-// no DELETE, so two organizations and two users are created once and kept (ON CONFLICT DO
-// NOTHING makes reruns harmless). Locally they stay in the development database; CI starts from
-// an empty database every run. Writes made by individual tests are always rolled back.
+// no DELETE, so the shared fixtures in testing/fixtures.ts are created once and kept (ON CONFLICT
+// DO NOTHING makes reruns harmless). Locally they stay in the development database; CI starts
+// from an empty database every run. Writes made by individual tests are always rolled back.
 //
 // DATABASE_URL comes from the shell or packages/database/.env (see testing/integration.ts).
 // Locally the suite skips without it; in CI (CI=true) a missing URL fails instead.
@@ -22,6 +22,16 @@ import {
   withUserContext,
 } from './tenant.js';
 import {
+  ensureTenancyFixtures,
+  MEMBERSHIP_UA,
+  MEMBERSHIP_UB,
+  MEMBERSHIP_VB,
+  ORG_A,
+  ORG_B,
+  USER_U,
+  USER_V,
+} from './testing/fixtures.js';
+import {
   attempt,
   inCi,
   inRolledBackTransaction,
@@ -31,42 +41,6 @@ import {
 } from './testing/integration.js';
 
 const databaseUrl = readAppDatabaseUrl();
-
-// Fixed fixture IDs, so the fixtures are created once and recognised on every rerun.
-const ORG_A = 'a0000000-0000-4000-8000-00000000000a';
-const ORG_B = 'b0000000-0000-4000-8000-00000000000b';
-const USER_U = 'c0000000-0000-4000-8000-0000000000c1'; // admin in A and customer in B
-const USER_V = 'c0000000-0000-4000-8000-0000000000c2'; // agent in B only
-const MEMBERSHIP_UA = 'e0000000-0000-4000-8000-0000000000e1';
-const MEMBERSHIP_UB = 'e0000000-0000-4000-8000-0000000000e2';
-const MEMBERSHIP_VB = 'e0000000-0000-4000-8000-0000000000e3';
-
-async function ensureFixtures(database: Database): Promise<void> {
-  await database.db
-    .insert(users)
-    .values([
-      { id: USER_U, authUserId: 'd0000000-0000-4000-8000-0000000000d1' },
-      { id: USER_V, authUserId: 'd0000000-0000-4000-8000-0000000000d2' },
-    ])
-    .onConflictDoNothing();
-  await withSystemOrganizationContext(database, { organizationId: ORG_A }, async (tx) => {
-    await tx.insert(organizations).values({ id: ORG_A, name: 'Isolation test A', slug: 'isolation-test-a' }).onConflictDoNothing();
-    await tx
-      .insert(memberships)
-      .values({ id: MEMBERSHIP_UA, organizationId: ORG_A, userId: USER_U, role: 'admin' })
-      .onConflictDoNothing();
-  });
-  await withSystemOrganizationContext(database, { organizationId: ORG_B }, async (tx) => {
-    await tx.insert(organizations).values({ id: ORG_B, name: 'Isolation test B', slug: 'isolation-test-b' }).onConflictDoNothing();
-    await tx
-      .insert(memberships)
-      .values([
-        { id: MEMBERSHIP_UB, organizationId: ORG_B, userId: USER_U, role: 'customer' },
-        { id: MEMBERSHIP_VB, organizationId: ORG_B, userId: USER_V, role: 'agent' },
-      ])
-      .onConflictDoNothing();
-  });
-}
 
 class RollBack extends Error {
   readonly value: unknown;
@@ -101,7 +75,7 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
     expect(databaseUrl, 'DATABASE_URL must be set when CI=true').toBeTruthy();
     // One connection, so every test also exercises connection reuse (TEN-4).
     database = createDatabase(databaseUrl!, { maxConnections: 1 });
-    await ensureFixtures(database);
+    await ensureTenancyFixtures(database);
   });
 
   afterAll(async () => {
