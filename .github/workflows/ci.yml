@@ -1,7 +1,9 @@
 # Milestone 0 quality gate (ARCHITECTURE §15.3): lint, typecheck, unit tests and
 # production builds for web, API and worker, via the root `pnpm check` script.
-# Integration tests run against a disposable PostgreSQL 18 service container.
-# Later milestones add migration, tenant-isolation and security jobs here.
+# Integration tests run against a disposable PostgreSQL 18 service container that is
+# built from scratch on every run: the admin bootstrap creates the migration owner,
+# migrations are applied as resolveai_owner, and the tests connect as resolveai_app
+# (TEN-5, ARCHITECTURE §11.2, §15.1). Later milestones add tenant-isolation and security jobs.
 name: CI
 
 on:
@@ -24,8 +26,10 @@ jobs:
     timeout-minutes: 15
 
     # Disposable PostgreSQL for integration tests. It exists only for this job,
-    # holds no data and can't be reached from outside the runner. The values
-    # below are CI-only throwaway credentials, not secrets (ARCHITECTURE §15.4).
+    # holds no data and can't be reached from outside the runner. The superuser
+    # values below are CI-only throwaway credentials, not secrets (ARCHITECTURE §15.4).
+    # They can't be generated per run: service containers start before any step.
+    # The owner and app passwords are generated per run (see the steps below).
     services:
       postgres:
         image: postgres:18
@@ -61,8 +65,71 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Unique per run: fresh random passwords for the migration owner and the runtime role.
+      # Masked at once, so they appear as *** anywhere in the logs. Passed on as step outputs,
+      # not $GITHUB_ENV, so only the steps that name them below receive them.
+      - name: Generate per-run database passwords
+        id: dbpw
+        run: |
+          owner_password="$(openssl rand -hex 32)"
+          app_password="$(openssl rand -hex 32)"
+          echo "::add-mask::${owner_password}"
+          echo "::add-mask::${app_password}"
+          {
+            echo "owner=${owner_password}"
+            echo "app=${app_password}"
+          } >> "$GITHUB_OUTPUT"
+
+      # Fails if the migration files and snapshots are inconsistent. Needs no database.
+      - name: Check migration files
+        run: pnpm --filter @resolveai/database db:check
+
+      - name: Create migration owner role (admin bootstrap)
+        env:
+          PGHOST: localhost
+          PGUSER: resolveai_ci
+          PGDATABASE: resolveai
+          PGPASSWORD: ci-only-throwaway-password
+        run: psql -X -v ON_ERROR_STOP=1 -f packages/database/bootstrap/create-owner.sql
+
+      # The password is read from the environment with \getenv, so it never appears on a
+      # command line or in the SQL text. If the variable were missing, :'owner_password'
+      # would stay literal, the SQL would be invalid and ON_ERROR_STOP would fail the step.
+      - name: Set migration owner password
+        env:
+          PGHOST: localhost
+          PGUSER: resolveai_ci
+          PGDATABASE: resolveai
+          PGPASSWORD: ci-only-throwaway-password
+          OWNER_PASSWORD: ${{ steps.dbpw.outputs.owner }}
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          \getenv owner_password OWNER_PASSWORD
+          ALTER ROLE resolveai_owner PASSWORD :'owner_password';
+          SQL
+
+      # The only step that holds the owner credential.
+      - name: Apply migrations as resolveai_owner
+        env:
+          MIGRATION_DATABASE_URL: postgres://resolveai_owner:${{ steps.dbpw.outputs.owner }}@localhost:5432/resolveai
+        run: pnpm --filter @resolveai/database db:migrate
+
+      # resolveai_app is created by migration 0001 without a password; set it now.
+      - name: Set runtime role password
+        env:
+          PGHOST: localhost
+          PGUSER: resolveai_ci
+          PGDATABASE: resolveai
+          PGPASSWORD: ci-only-throwaway-password
+          APP_PASSWORD: ${{ steps.dbpw.outputs.app }}
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          \getenv app_password APP_PASSWORD
+          ALTER ROLE resolveai_app PASSWORD :'app_password';
+          SQL
+
+      # API and database integration tests connect as the runtime role only.
       - name: Run quality gates
         env:
-          # Points at the disposable service container above; CI-only, not a secret.
-          DATABASE_URL: postgres://resolveai_ci:ci-only-throwaway-password@localhost:5432/resolveai
+          DATABASE_URL: postgres://resolveai_app:${{ steps.dbpw.outputs.app }}@localhost:5432/resolveai
         run: pnpm check

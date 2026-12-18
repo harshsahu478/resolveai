@@ -18,7 +18,11 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lint": "oxlint --type-aware src/"
+    "lint": "oxlint --type-aware src/",
+    "db:generate": "drizzle-kit generate",
+    "db:generate:custom": "drizzle-kit generate --custom",
+    "db:migrate": "drizzle-kit migrate",
+    "db:check": "drizzle-kit check"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -28,6 +32,7 @@
     "@resolveai/config": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
     "typescript": "^6.0.2",

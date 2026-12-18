@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 |
+| Version | 1.8 |
 | Status | Recommended zero-cost portfolio-demo baseline |
 | Date | 2026-12-18 |
 | Product source of truth | `PRD.md` v1.0 |
@@ -832,7 +832,13 @@ Public replies remain approval-required under D1. Consequential customer-impacti
 
 ### 11.2 Database security
 
-- **Runtime role.** The NestJS API and the worker run every tenant-data query as one dedicated login role, `resolveai_app`, created by migration as `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT`. It is granted only `USAGE` on the ResolveAI schema and table-level DML privileges (none of `UPDATE`/`DELETE` on audit tables). It is never `postgres`, `service_role`, `authenticated`, `anon` or any other Supabase built-in role, and it isn't a member of any of them. Tables are owned by a separate migration role, `resolveai_owner`, which the application never uses at runtime (TEN-5). The role names are conventions fixed here; the exact grant list is written in the migration. A narrow read on `auth.sessions` is added only if the §6.3 revocation check needs it.
+- **Runtime role.** The NestJS API and the worker run every tenant-data query as one dedicated login role, `resolveai_app`, created by migration as `LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION` and **without a password** (see "Passwords" below). It is granted only `USAGE` on the ResolveAI schema and table-level DML privileges (none of `UPDATE`/`DELETE` on audit tables). It is never `postgres`, `service_role`, `authenticated`, `anon` or any other Supabase built-in role, and it isn't a member of any of them. Tables are owned by a separate migration role, `resolveai_owner`, which the application never uses at runtime (TEN-5). The role names are conventions fixed here; the exact grant list is written in the migration. A narrow read on `auth.sessions` is added only if the §6.3 revocation check needs it.
+- **Owner role.** `resolveai_owner` is created once per environment by a database administrator, through a bootstrap script that is not a migration (a role can't create itself), as `LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB CREATEROLE NOINHERIT NOREPLICATION`, and is granted `CREATE` on the ResolveAI database. It runs migrations and owns the ResolveAI schema, its tables and the migration history; its credential is used only to run migrations and never reaches API or worker configuration.
+  - *Why `CREATEROLE`:* so the migration can create `resolveai_app`. On PostgreSQL 16+, a non-superuser with `CREATEROLE` can't grant `SUPERUSER`, `REPLICATION` or `BYPASSRLS` (nor `CREATEDB`, which the owner lacks), and can alter, drop or change the password of only roles it holds `ADMIN OPTION` on. Creating `resolveai_app` gives the owner that membership as `ADMIN TRUE, SET FALSE, INHERIT FALSE`, so by default it can't `SET ROLE` to the app or inherit its privileges. `createrole_self_grant` must stay empty (the default), or the owner would also get `SET`/`INHERIT`.
+  - *Why `CREATE` on the database:* so migrations can create the ResolveAI schema and the migration-history schema.
+  - *Remaining risk:* with `ADMIN OPTION`, a stolen owner credential could grant the app role to itself, change the app's password, or create further non-superuser login roles. It gains nothing beyond what the owner already has (it owns every table), but it could disguise its actions as the app's. Tests assert that the owner administers exactly `resolveai_app`, with `SET` and `INHERIT` false.
+- **Passwords.** No role password is ever written in a migration or committed. An administrator sets the owner and app passwords separately in each environment (locally with psql's `\password`, which hashes the password client-side; in CI from passwords generated per run).
+- **Grants and migration history.** Table privileges for `resolveai_app` are granted explicitly in each table's migration; `ALTER DEFAULT PRIVILEGES` is not used, so a forgotten grant fails visibly instead of a forgotten revoke failing silently (for example `UPDATE`/`DELETE` on audit tables). The schema is named `resolveai`. Migration history lives in its own `drizzle` schema, owned by `resolveai_owner`, with no privileges for `resolveai_app` or `PUBLIC`.
 - **RLS enabled and forced** on every tenant table (`ENABLE` + `FORCE ROW LEVEL SECURITY`, TEN-2). Policies use `USING` and `WITH CHECK`, so reads, updates, deletes and inserts are all limited to the context org.
 - **How each transaction establishes context** (TEN-3, mechanism from the PRD). The API verifies the user's JWT (§6.3), resolves the org from the route and checks membership in application code. Only then does it open a transaction on a pooled `resolveai_app` connection and call `set_config('app.current_org_id', <org>, true)` and, where policies need it, `set_config('app.current_user_id', <user>, true)`, with `is_local = true`. Policies compare `organization_id` with `current_setting('app.current_org_id', true)`; a missing setting yields NULL and therefore no rows. RLS identity does **not** come from Supabase's `auth.uid()`/PostgREST JWT claims, because the API connects to Postgres directly and the browser never queries the database. Workers do the same from the persisted job's `organization_id` (TEN-6).
 - **Unresolved implementation decisions:** (1) the exact transaction helper and how it wraps Drizzle so no tenant query can run outside it; (2) the exact policy SQL per table, including which tables also use `app.current_user_id`; (3) the Supabase connection path (direct connection or Supavisor pooler in transaction mode) and confirming that transaction-local settings behave as TEN-4 requires on it; (4) confirming on hosted Supabase that a custom `LOGIN` role with these attributes can be created and that the connection string uses it.
@@ -1208,7 +1214,7 @@ The architecture and core technology choices are finalized. The following are en
 11. **Retention periods:** finalize before R1.1 data-rights implementation.
 12. **NTF-1 "queues" interpretation:** the architecture measures the PRD's literal criterion (event → queued ≤ 60 s) and reports provider-handoff latency separately. The PRD owner should confirm whether "queues" means handed to the provider; if so, handoff must also meet 60 s (§6.4). No PRD change is made here.
 13. **Storage no-policy denial:** test S8 must confirm that publishable-key and user-JWT requests are refused on ResolveAI's buckets (§7.6). Data API schema exposure must be confirmed (§11.2).
-14. **Database context implementation (§11.2):** the transaction helper and its Drizzle integration, the per-table policy SQL, the Supabase connection path (direct or pooler) and TEN-4 behaviour on it, and whether the custom `resolveai_app` login role can be created on hosted Supabase.
+14. **Database context implementation (§11.2):** the transaction helper and its Drizzle integration, the per-table policy SQL, the Supabase connection path (direct or pooler) and TEN-4 behaviour on it, and whether the custom `resolveai_app` login role can be created on hosted Supabase. Also confirm the hosted PostgreSQL version: before PostgreSQL 16, `CREATEROLE` lets `resolveai_owner` change any non-superuser role, so the owner-role limits in §11.2 hold only on 16+. Confirm too that `createrole_self_grant` is empty there.
 
 Do not block the repository foundation on all vendor choices. Use local fakes and interfaces first, then lock each vendor before the integration that needs it.
 
@@ -1244,6 +1250,7 @@ If a future architecture change affects product behavior, data access, AI autono
 | 1.5 | 2026-12-05 | Secret-key RLS caveat, runtime DB role, security acceptance tests (see §20.5). PRD unchanged at v1.0. |
 | 1.6 | 2026-12-17 | §15.4: CI-only disposable service-container credentials clarification (see §20.6). PRD unchanged at v1.0. |
 | 1.7 | 2026-12-18 | §15.1 and §16: Supabase CLI local stack recorded as deferred; shared Vitest preset deferred (see §20.7). PRD unchanged at v1.0. |
+| 1.8 | 2026-12-18 | §11.2: owner role attributes and why, passwords outside migrations, explicit grants, migration-history schema; §18 item 14: hosted PostgreSQL version check (see §20.8). PRD unchanged at v1.0. |
 
 ### 20.1 Version 1.1 change summary
 
@@ -1296,3 +1303,11 @@ If a future architecture change affects product behavior, data access, AI autono
 - **§15.1:** recorded the current local environment as a deviation. The Supabase CLI local stack is deferred and not implemented: local development uses PostgreSQL in WSL2 and CI uses the GitHub Actions PostgreSQL service. No Supabase integration, and no Auth, Storage or email code or fakes, exist yet. Revisit at the latest in Milestone 2 and before test S8.
 - **§16 Milestone 0:** marked the Supabase CLI local stack as deferred, and recorded that the shared Vitest preset is deferred while shared TypeScript and lint config live in `packages/config`.
 - The Supabase target architecture (§0.1, §1.1, §6.3, §6.4, §7.6, §13.3) is unchanged: the local stack is deferred, not abandoned. No decisions changed. PRD scope, requirements and tiers unchanged.
+
+### 20.8 Version 1.8 change summary
+
+- **§11.2 runtime role:** `resolveai_app` is a `LOGIN` role (also `NOREPLICATION`) created by migration without a password.
+- **§11.2 owner role (new):** `resolveai_owner` is created per environment by an administrator bootstrap, with `CREATEROLE` (to create `resolveai_app`) and `CREATE` on the database (for the ResolveAI and migration-history schemas). It records what PostgreSQL 16+ limits for `CREATEROLE`, the automatic `ADMIN`-only membership on the app role, that `createrole_self_grant` must stay empty, and the remaining risk of a stolen owner credential.
+- **§11.2 passwords, grants and history (new):** no passwords in migrations, set per environment by an administrator (CI generates them per run); explicit per-table grants instead of default privileges; the schema is `resolveai`; migration history in an owner-only `drizzle` schema.
+- **§18 item 14:** confirm the hosted PostgreSQL version (16+) and `createrole_self_grant`.
+- These record implementation choices within the existing decisions (TEN-5, §7.1, §11.2). PRD scope, requirements and tiers unchanged.

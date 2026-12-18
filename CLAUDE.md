@@ -11,7 +11,7 @@ ResolveAI is a multi-tenant B2B support workspace. Customers submit tickets thro
 - `docs/PRD.md` (v1.0) defines product requirements, release tiers (R1-A → R1-B → R1.1 → Later) and decisions D1–D12. Requirement IDs (`TEN-3`, `AI-6`, `NTF-1`, …) are stable; cite them in code comments, tests and commits.
 - `docs/ARCHITECTURE.md` defines the stack, module boundaries, security model and milestones (§16).
 - Both documents are approved. **Do not edit either unless the user explicitly asks.** If code and docs disagree, raise it rather than silently diverging.
-- Build in milestone order (§16). Milestone 0 (foundation) is complete, with two scope items deferred (ARCHITECTURE §15.1, §16). Work is in **Milestone 1** (tenancy, database security and audit foundation), which hasn't started yet: no product feature logic yet.
+- Build in milestone order (§16). Milestone 0 (foundation) is complete, with two scope items deferred (ARCHITECTURE §15.1, §16). Work is in **Milestone 1** (tenancy, database security and audit foundation). Task M1-1 (database roles, Drizzle Kit, first migrations) is in progress; no tables or product feature logic yet.
 
 ## Engineering workflow
 
@@ -41,11 +41,24 @@ pnpm workspace (`pnpm-workspace.yaml`: `apps/*`, `packages/*`), Node ≥ 24, pnp
 - `apps/api`: NestJS 12 REST API. `apps/api` now includes configuration validation, a PostgreSQL database module, and a `/health/ready` endpoint with database connectivity checks. ESM. Vitest + Supertest, oxlint, Prettier. It has its own `CLAUDE.md` (an architecture precedence note) and NestJS skills in `apps/api/.claude/skills/`; read `apps/api/CLAUDE.md` and the relevant skills when working there. `apps/api/AGENTS.md` is generated NestJS guidance that doesn't need to be read.
 - `apps/web`: React 19 + Vite + TypeScript (stock scaffold so far). ESLint. No test runner yet.
 - `apps/worker`: a TypeScript Node process (Milestone 0 skeleton). `createWorker()` in `src/worker.ts` runs an empty tick loop with graceful shutdown; outbox polling replaces the tick in Milestone 4. Configured by `WORKER_POLL_INTERVAL_MS` (default 5000).
-- `packages/database` (`@resolveai/database`): `createDatabase(url)` returns a Drizzle + `pg` pool with `ping()` and `close()`. Compiled to `dist/` (Node won't strip types under `node_modules`); `prepare` builds it on `pnpm install` and the API's `start:dev` rebuilds it. No schema or migrations yet.
+- `packages/database` (`@resolveai/database`): `createDatabase(url)` returns a Drizzle + `pg` pool with `ping()` and `close()`. Compiled to `dist/` (Node won't strip types under `node_modules`); `prepare` builds it on `pnpm install` and the API's `start:dev` rebuilds it. Drizzle Kit (`drizzle.config.ts`) manages the `resolveai` PostgreSQL schema (`src/schema/`) and the SQL migrations in `migrations/`: `0000` creates the schema, `0001` (hand-written) creates the runtime role `resolveai_app` and its schema privileges. `bootstrap/create-owner.sql` creates the migration owner `resolveai_owner`; an administrator runs it once per environment, it is not a migration. No tables yet. `src/roles.integration.spec.ts` checks both roles' attributes and privileges (TEN-5).
 - `packages/config` (`@resolveai/config`): config files only, no code or scripts. `tsconfig.node.json` holds the TypeScript options shared by every Node project (target/lib ES2023, nodenext, strict); `oxlint.json` holds the shared oxlint rules. The API, worker and `packages/database` extend both (`"extends": "@resolveai/config/tsconfig.node.json"`, and `"extends": ["./node_modules/@resolveai/config/oxlint.json"]` in `.oxlintrc.json`) and keep only their own options locally. A new Node package should do the same. `apps/web` keeps its own Vite TypeScript setup and ESLint.
 - Other `packages/*` are planned per ARCHITECTURE §4: `domain`, `validation`, `application`, `ai`, `shared`. Create a package only when it gets its first real code.
 
-Databases: local development uses PostgreSQL 18 running in WSL2 (Ubuntu); the API reads its URL from `apps/api/.env`, and WSL must be running for the integration test to pass locally. CI uses a disposable PostgreSQL 18 service container in GitHub Actions. There is no pgvector yet (Milestone 4).
+Databases: local development uses PostgreSQL 18 running in WSL2 (Ubuntu) on port 5433, database `resolveai_dev`; the API reads its URL from `apps/api/.env`, and WSL must be running for the integration tests to pass locally. CI uses its own disposable PostgreSQL 18 service container in GitHub Actions on port 5432, database `resolveai`. There is no pgvector yet (Milestone 4).
+
+Database roles and credentials (ARCHITECTURE §11.2):
+- `resolveai_app` is the only role the API and worker use (`DATABASE_URL`). `resolveai_owner` only runs migrations (`MIGRATION_DATABASE_URL`, which must connect as `resolveai_owner`). **Never put `MIGRATION_DATABASE_URL` or any superuser URL in `apps/*` or their `.env` files.**
+- `packages/database/.env` (git-ignored) holds `MIGRATION_DATABASE_URL` and, for the role tests, `DATABASE_URL` as `resolveai_app`. `drizzle.config.ts` and the role tests each read only their own key from it; shell variables win.
+- `drizzle.config.ts` guards the migration URL (`src/migration-url.ts`): commands that touch a database (`migrate`, `push`, `pull`, `introspect`, `studio`) require `MIGRATION_DATABASE_URL`, and any URL that is set must log in as `resolveai_owner` or Drizzle Kit refuses to run before connecting. `db:generate` and `db:check` need no URL. Guard errors never print the URL or its credentials.
+- Local setup order, run by the developer: bootstrap the owner as a superuser, set its password with `\password resolveai_owner`, run `db:migrate`, then `\password resolveai_app`, then point both `.env` files at `resolveai_app`. Never write a password into SQL files or migrations.
+- CI generates the owner and app passwords per run, masks them, and passes each only to the steps that need it.
+
+Migration rules:
+- Table changes go in `src/schema/`, then `db:generate`. Roles, grants, RLS and other SQL Drizzle can't express go in a hand-written migration from `db:generate:custom`, with statements separated by `--> statement-breakpoint`. Each new table's migration grants `resolveai_app` its privileges explicitly (no default privileges).
+- Never edit or delete a migration that has been applied anywhere; add a new one. Drizzle records a hash but doesn't check it, so an edit would go unnoticed.
+- Drizzle decides what's pending by timestamp only: a migration older than the last applied one is silently skipped. After merging branches, regenerate any migration that ended up out of order.
+- Never run two `db:migrate` at the same time: Drizzle takes no lock. Running a migration against any database needs the user's explicit approval.
 
 Not set up yet (both deferred, ARCHITECTURE v1.7):
 - The Supabase CLI local stack (§15.1). Supabase is still the target architecture, but no Supabase integration exists yet, and there is no Auth, Storage or email code, and no fakes for them. Docker and the Supabase CLI are not installed on the dev machine. Revisit at the latest in Milestone 2.
@@ -80,6 +93,13 @@ pnpm --filter worker typecheck
 pnpm --filter worker lint                     # oxlint --type-aware
 pnpm --filter worker test
 pnpm --filter worker exec vitest run src/worker.spec.ts       # single file
+
+# Database (packages/database)
+pnpm --filter @resolveai/database test        # unit tests; the role integration tests need DATABASE_URL
+pnpm --filter @resolveai/database db:generate --name=<name>          # SQL migration from src/schema/ (no database needed)
+pnpm --filter @resolveai/database db:generate:custom --name=<name>   # empty migration for hand-written SQL
+pnpm --filter @resolveai/database db:check    # migration files and snapshots are consistent (no database needed)
+pnpm --filter @resolveai/database db:migrate  # applies migrations as resolveai_owner; only with explicit approval
 ```
 
 ## Code conventions that aren't obvious
