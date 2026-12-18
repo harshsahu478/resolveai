@@ -3,7 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import type { Database } from '../client.js';
+import { sql } from 'drizzle-orm';
+import type { Database, Transaction } from '../client.js';
+
+export type { Transaction };
 
 /**
  * DATABASE_URL (as resolveai_app) from the shell, or else from packages/database/.env.
@@ -31,7 +34,19 @@ export function sqlState(error: unknown): string {
   return typeof fromCause === 'string' ? fromCause : 'unknown';
 }
 
-export type Transaction = Parameters<Parameters<Database['db']['transaction']>[0]>[0];
+/**
+ * Test-only: sets (or clears, when omitted) the tenant context inside a test transaction,
+ * transaction-locally like the real helpers in tenant.ts. Lets one rolled-back transaction switch
+ * between organizations, which the real helpers deliberately cannot do.
+ */
+export async function setTestContext(
+  tx: Transaction,
+  context: { organizationId?: string; userId?: string },
+): Promise<void> {
+  await tx.execute(sql`
+    select set_config('app.current_org_id', ${context.organizationId ?? ''}, true),
+           set_config('app.current_user_id', ${context.userId ?? ''}, true)`);
+}
 
 class RollBack extends Error {
   readonly value: unknown;

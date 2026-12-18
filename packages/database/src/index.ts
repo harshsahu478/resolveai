@@ -1,1 +1,12 @@
-export { createDatabase, type Database, type DatabaseOptions } from './client.js';
+export { createDatabase, type Database, type DatabaseOptions, type Transaction } from './client.js';
+export {
+  type ActiveMembership,
+  type MembershipRole,
+  TenantContextError,
+  type TenantContextFailure,
+  type TenantTransaction,
+  type UserTransaction,
+  withOrganizationContext,
+  withSystemOrganizationContext,
+  withUserContext,
+} from './tenant.js';

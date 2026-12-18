@@ -1,6 +1,11 @@
 // Identity and tenancy tables (M1-2): users, organizations, memberships (PRD §3.1, TEN-5, TEN-8).
 // Connects as the runtime role resolveai_app. Every write runs in a transaction that is rolled
-// back, so the suite leaves no rows behind. RLS on these tables arrives in M1-3.
+// back, so the suite leaves no rows behind.
+//
+// Since M1-3, RLS requires an organization context for every write to organizations and
+// memberships, and it is checked before the constraints these tests target. So each write first
+// sets the context to the organization it writes (setTestContext), inside the same rolled-back
+// transaction. The RLS behaviour itself is tested in tenant-isolation.integration.spec.ts.
 //
 // DATABASE_URL comes from the shell or packages/database/.env (see testing/integration.ts).
 // Locally the suite skips without it; in CI (CI=true) a missing URL fails instead.
@@ -14,6 +19,7 @@ import {
   inCi,
   inRolledBackTransaction,
   readAppDatabaseUrl,
+  setTestContext,
   type Transaction,
 } from './testing/integration.js';
 
@@ -24,11 +30,22 @@ function freshSlug(): string {
   return `test-${randomUUID().slice(0, 8)}`;
 }
 
-/** Inserts one user and one organization; returns their IDs. */
+/**
+ * Inserts an organization with a new ID, after making that ID the context (as the real
+ * organization-creation flow does). The context stays on that organization afterwards.
+ */
+async function insertOrganization(tx: Transaction, values: { name: string; slug: string }): Promise<string> {
+  const id = randomUUID();
+  await setTestContext(tx, { organizationId: id });
+  await tx.insert(organizations).values({ id, ...values });
+  return id;
+}
+
+/** Inserts one user and one organization; returns their IDs. The context is left on the organization. */
 async function seed(tx: Transaction): Promise<{ userId: string; organizationId: string }> {
   const [user] = await tx.insert(users).values({ authUserId: randomUUID() }).returning();
-  const [organization] = await tx.insert(organizations).values({ name: 'Acme', slug: freshSlug() }).returning();
-  return { userId: user!.id, organizationId: organization!.id };
+  const organizationId = await insertOrganization(tx, { name: 'Acme', slug: freshSlug() });
+  return { userId: user!.id, organizationId };
 }
 
 describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration, TEN-8, needs DATABASE_URL)', () => {
@@ -110,9 +127,11 @@ describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration
   it('I4: a user can hold memberships with different roles in different organizations (D9)', async () => {
     const roles = await inRolledBackTransaction(database, async (tx) => {
       const { userId, organizationId } = await seed(tx);
-      const [other] = await tx.insert(organizations).values({ name: 'Other', slug: freshSlug() }).returning();
       await tx.insert(memberships).values({ organizationId, userId, role: 'agent' });
-      await tx.insert(memberships).values({ organizationId: other!.id, userId, role: 'customer' });
+      const otherId = await insertOrganization(tx, { name: 'Other', slug: freshSlug() });
+      await tx.insert(memberships).values({ organizationId: otherId, userId, role: 'customer' });
+      // Read as the user with no organization set: RLS shows a user's own memberships only then.
+      await setTestContext(tx, { userId });
       const result = await tx.execute(
         sql`select role::text from resolveai.memberships where user_id = ${userId} order by role`,
       );
@@ -122,7 +141,7 @@ describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration
   });
 
   it.each(['abc', 'acme-support', 'a1-b2-c3', 'x'.repeat(63)])('I5: accepts the slug %s', async (slug) => {
-    expect(await attempt((tx) => tx.insert(organizations).values({ name: 'Acme', slug }))).toBe('succeeded');
+    expect(await attempt((tx) => insertOrganization(tx, { name: 'Acme', slug }))).toBe('succeeded');
   });
 
   it.each([
@@ -135,19 +154,19 @@ describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration
     ['a space', 'ac me'],
     ['an underscore', 'ac_me'],
   ])('I6: rejects a slug with %s (check violation, 23514)', async (_reason, slug) => {
-    expect(await attempt((tx) => tx.insert(organizations).values({ name: 'Acme', slug }))).toBe('23514');
+    expect(await attempt((tx) => insertOrganization(tx, { name: 'Acme', slug }))).toBe('23514');
   });
 
   it('I7: rejects a blank organization name (23514)', async () => {
-    expect(await attempt((tx) => tx.insert(organizations).values({ name: '   ', slug: freshSlug() }))).toBe('23514');
+    expect(await attempt((tx) => insertOrganization(tx, { name: '   ', slug: freshSlug() }))).toBe('23514');
   });
 
   it('I8: rejects a duplicate slug (unique violation, 23505)', async () => {
     const slug = freshSlug();
     expect(
       await attempt(async (tx) => {
-        await tx.insert(organizations).values({ name: 'Acme', slug });
-        await tx.insert(organizations).values({ name: 'Acme again', slug });
+        await insertOrganization(tx, { name: 'Acme', slug });
+        await insertOrganization(tx, { name: 'Acme again', slug });
       }),
     ).toBe('23505');
   });
@@ -176,7 +195,11 @@ describe.skipIf(!databaseUrl && !inCi)('identity and tenancy schema (integration
     expect(
       await attempt(async (tx) => {
         const { userId } = await seed(tx);
-        await tx.insert(memberships).values({ organizationId: randomUUID(), userId, role: 'agent' });
+        // The missing organization must be the context, or RLS rejects the row before the
+        // foreign key is checked.
+        const missingOrganizationId = randomUUID();
+        await setTestContext(tx, { organizationId: missingOrganizationId });
+        await tx.insert(memberships).values({ organizationId: missingOrganizationId, userId, role: 'agent' });
       }),
     ).toBe('23503');
   });

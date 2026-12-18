@@ -1,7 +1,7 @@
 // Database role checks (TEN-5, ARCHITECTURE §11.2, §13.3 S4 attribute part). Connects as the
 // runtime role resolveai_app and proves what it can and cannot do, plus the owner's attributes.
-// The RLS half of S4 (SET row_security = off against a tenant table) arrives with the first
-// tenant table in M1-3.
+// The RLS half of S4 (SET row_security = off against a tenant table) is in
+// tenant-isolation.integration.spec.ts.
 //
 // DATABASE_URL (as resolveai_app) comes from the shell, or else from packages/database/.env
 // (see testing/integration.ts). Locally the suite skips without it; in CI (CI=true) a missing URL
