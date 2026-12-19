@@ -7,6 +7,9 @@
 // on the allowlist below. Adding a file there is a review decision: only worker jobs (TEN-6) and
 // the enrollment flows (organization creation, customer portal sign-up) qualify.
 //
+// withOrganizationSlugLookup lets a caller see an organization it is not a member of (by exact
+// slug, ARCHITECTURE §11.2), so it has its own allowlist: only customer portal registration.
+//
 // setTestContext (testing/integration.ts) sets any context with no checks at all, so outside its
 // own file it may appear only in test files (*.spec.ts).
 //
@@ -26,6 +29,14 @@ const systemContextAllowlist = new Set([
   'packages/database/src/tenant-isolation.integration.spec.ts', // RLS tests
   'packages/database/src/testing/fixtures.ts', // shared test fixtures (test-only export)
   'packages/database/src/repositories/organizations.ts', // enrollment: organization creation (J1, TEN-8)
+  'packages/database/src/repositories/portal.ts', // enrollment: customer portal registration (CUS-1)
+  thisFile,
+]);
+
+const slugLookupAllowlist = new Set([
+  'packages/database/src/tenant.ts', // defines it
+  'packages/database/src/tenant-isolation.integration.spec.ts', // RLS tests
+  'packages/database/src/repositories/portal.ts', // customer portal registration (CUS-1)
   thisFile,
 ]);
 
@@ -70,6 +81,12 @@ describe('tenant context static checks', () => {
   it('withSystemOrganizationContext is used only by allowlisted files', () => {
     const users = files.filter((file) => read(file).includes('withSystemOrganizationContext'));
     expect(users.filter((file) => !systemContextAllowlist.has(file))).toEqual([]);
+  });
+
+  it('withOrganizationSlugLookup is used only by allowlisted files', () => {
+    const users = files.filter((file) => read(file).includes('withOrganizationSlugLookup'));
+    expect(users).toContain('packages/database/src/repositories/portal.ts');
+    expect(users.filter((file) => !slugLookupAllowlist.has(file))).toEqual([]);
   });
 
   it('setTestContext is used only by its own file and by test files', () => {
