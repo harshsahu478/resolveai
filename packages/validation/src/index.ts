@@ -8,4 +8,11 @@ export {
   type VerifyEmailRequest,
   verifyEmailRequestSchema,
 } from './auth.js';
-export { type OrganizationSlug, organizationSlugSchema } from './organization.js';
+export {
+  type CreateOrganizationRequest,
+  createOrganizationRequestSchema,
+  newOrganizationSlugSchema,
+  type OrganizationSlug,
+  organizationSlugSchema,
+  RESERVED_ORGANIZATION_SLUGS,
+} from './organization.js';

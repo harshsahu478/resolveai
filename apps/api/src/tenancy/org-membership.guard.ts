@@ -16,8 +16,7 @@ import { organizationSlugSchema } from '@resolveai/validation';
 import { IDENTITY_RESOLVER, type IdentityResolver } from '../common/identity.js';
 import { DATABASE } from '../database/database.constants.js';
 import { TENANT_ROUTE_KIND, type TenantRequest, type TenantRouteKind } from './request-tenant.js';
-
-const STAFF_ROLES = new Set(['admin', 'manager', 'agent']);
+import { isStaffRole } from './roles.js';
 
 /**
  * Resolves `:orgSlug` to an organization the caller is an active member of (ARCHITECTURE §5.2,
@@ -59,7 +58,7 @@ export class OrgMembershipGuard implements CanActivate {
     );
     if (!found) throw new NotFoundException();
 
-    const isStaff = STAFF_ROLES.has(found.membership.role);
+    const isStaff = isStaffRole(found.membership.role);
     if ((kind === 'staff') !== isStaff) throw new ForbiddenException();
 
     request.tenant = { ...found, userId: identity.userId };

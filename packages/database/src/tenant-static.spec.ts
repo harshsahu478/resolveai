@@ -25,6 +25,7 @@ const systemContextAllowlist = new Set([
   'packages/database/src/tenant.spec.ts', // unit tests
   'packages/database/src/tenant-isolation.integration.spec.ts', // RLS tests
   'packages/database/src/testing/fixtures.ts', // shared test fixtures (test-only export)
+  'packages/database/src/repositories/organizations.ts', // enrollment: organization creation (J1, TEN-8)
   thisFile,
 ]);
 
