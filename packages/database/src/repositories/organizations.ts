@@ -4,6 +4,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { recordAuditEvent } from '../audit.js';
 import type { Database } from '../client.js';
 import { memberships, organizations } from '../schema/index.js';
+import { normalizeMembershipEmail } from './membership-email.js';
 import { type MembershipRole, type UserTransaction, withSystemOrganizationContext } from '../tenant.js';
 
 export interface CreatedOrganization {
@@ -16,6 +17,11 @@ export interface CreateOrganizationInput {
   readonly slug: string;
   /** The verified user creating it (AUTH-1), who becomes its Admin (TEN-8). */
   readonly creatorUserId: string;
+  /**
+   * The creator's verified email from the access-token claims, copied onto the new membership for
+   * display (M3-5a-2). Never audited, never logged; anything that does not fit is stored as null.
+   */
+  readonly creatorEmail?: string | undefined;
   /** The client IP for the audit events (AUD-2). */
   readonly ip?: string;
 }
@@ -60,7 +66,13 @@ export async function createOrganizationWithAdmin(
         .returning({ id: organizations.id, name: organizations.name, slug: organizations.slug });
       const [membership] = await tx
         .insert(memberships)
-        .values({ organizationId, userId: input.creatorUserId, role: 'admin', status: 'active' })
+        .values({
+          organizationId,
+          userId: input.creatorUserId,
+          role: 'admin',
+          status: 'active',
+          email: normalizeMembershipEmail(input.creatorEmail),
+        })
         .returning({ id: memberships.id });
       await recordAuditEvent(tx, {
         actor,
