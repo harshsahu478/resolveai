@@ -3,6 +3,7 @@
 //
 // Uses the shared fixtures from @resolveai/database/testing:
 //   U: admin in A, customer in B.  V: agent in B only.  W: deactivated agent in A only.
+//   X: customer in A and B.  Y: customer in A, deactivated customer in B (M2-6, CUS-2).
 // A FakeIdentityResolver replaces the production CookieIdentityResolver through overrideProvider,
 // so these tests can pick the caller directly. Nothing else can enable it. The same guard behind
 // real cookie sessions is covered in auth/auth.integration.spec.ts.
@@ -24,6 +25,8 @@ import {
   USER_U,
   USER_V,
   USER_W,
+  USER_X,
+  USER_Y,
 } from '@resolveai/database/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -145,6 +148,81 @@ describe.skipIf(!databaseUrl && !inCi)('organization routes (integration, needs 
 
     it("U, an admin in A, on A's customer portal", async () => {
       await get(USER_U, `/portal/${ORG_A_SLUG}/context`).expect(403, FORBIDDEN);
+    });
+  });
+
+  // M2-6, CUS-2 / INV-7: one identity, memberships in two organizations, no shared access.
+  describe('a customer of two organizations (X) sees only the organization in the URL (CUS-2)', () => {
+    const contextOf = (org: 'A' | 'B') =>
+      org === 'A'
+        ? { organization: { id: ORG_A, name: ORG_A_NAME, slug: ORG_A_SLUG }, role: 'customer' }
+        : { organization: { id: ORG_B, name: ORG_B_NAME, slug: ORG_B_SLUG }, role: 'customer' };
+
+    it('each portal answers with its own organization only, in either order and when repeated', async () => {
+      for (const org of ['A', 'B', 'A', 'B', 'B', 'A'] as const) {
+        const [slug, otherId, otherName] =
+          org === 'A' ? [ORG_A_SLUG, ORG_B, ORG_B_NAME] : [ORG_B_SLUG, ORG_A, ORG_A_NAME];
+        const response = await get(USER_X, `/portal/${slug}/context`).expect(200);
+        expect(response.body).toEqual(contextOf(org));
+        expect(response.text).not.toContain(otherId);
+        expect(response.text).not.toContain(otherName);
+      }
+    });
+
+    it('a header, query or body naming the other organization changes nothing, although X is a member of both', async () => {
+      // X is an active member of B, so a leak here would be 200 with B's data, not a 404.
+      identity.userId = USER_X;
+      const server = request(app!.getHttpServer());
+      const viaHeaders = await server
+        .get(`/api/v1/portal/${ORG_A_SLUG}/context?orgSlug=${ORG_B_SLUG}&organizationId=${ORG_B}`)
+        .set('x-organization-id', ORG_B)
+        .set('x-organization-slug', ORG_B_SLUG)
+        .expect(200);
+      expect(viaHeaders.body).toEqual(contextOf('A'));
+      expect(viaHeaders.text).not.toContain(ORG_B);
+
+      const viaBody = await server
+        .get(`/api/v1/portal/${ORG_B_SLUG}/context`)
+        .set('x-organization-id', ORG_A)
+        .send({ organizationId: ORG_A, orgSlug: ORG_A_SLUG })
+        .expect(200);
+      expect(viaBody.body).toEqual(contextOf('B'));
+      expect(viaBody.text).not.toContain(ORG_A);
+    });
+
+    it('a customer is not staff in either organization: 403 on both staff routes', async () => {
+      await get(USER_X, `/app/${ORG_A_SLUG}/context`).expect(403, FORBIDDEN);
+      await get(USER_X, `/app/${ORG_B_SLUG}/context`).expect(403, FORBIDDEN);
+    });
+
+    it('an organization X is not a member of is still 404, as for anyone else', async () => {
+      await get(USER_X, '/portal/no-such-org-zz/context').expect(404, NOT_FOUND);
+      await get(USER_X, '/app/no-such-org-zz/context').expect(404, NOT_FOUND);
+    });
+  });
+
+  describe('a customer with one active and one deactivated membership (Y, TEN-10)', () => {
+    it("Y's active membership in A works", async () => {
+      const response = await get(USER_Y, `/portal/${ORG_A_SLUG}/context`).expect(200);
+      expect(response.body).toEqual({
+        organization: { id: ORG_A, name: ORG_A_NAME, slug: ORG_A_SLUG },
+        role: 'customer',
+      });
+    });
+
+    it('the deactivated membership in B is a 404 identical to an unknown organization, on both route kinds', async () => {
+      const unknown = await get(USER_Y, '/portal/no-such-org-zz/context').expect(404);
+      for (const path of [`/portal/${ORG_B_SLUG}/context`, `/app/${ORG_B_SLUG}/context`]) {
+        const response = await get(USER_Y, path).expect(404, NOT_FOUND);
+        expect(response.body).toEqual(unknown.body);
+        for (const leak of [ORG_B, ORG_B_NAME]) expect(response.text).not.toContain(leak);
+      }
+    });
+
+    it("Y's active membership in A is unaffected by the deactivated one in B, whatever the order", async () => {
+      await get(USER_Y, `/portal/${ORG_B_SLUG}/context`).expect(404);
+      await get(USER_Y, `/portal/${ORG_A_SLUG}/context`).expect(200);
+      await get(USER_Y, `/portal/${ORG_B_SLUG}/context`).expect(404);
     });
   });
 

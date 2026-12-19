@@ -28,10 +28,16 @@ import {
   MEMBERSHIP_UA,
   MEMBERSHIP_UB,
   MEMBERSHIP_VB,
+  MEMBERSHIP_XA,
+  MEMBERSHIP_XB,
+  MEMBERSHIP_YA,
+  MEMBERSHIP_YB,
   ORG_A,
   ORG_B,
   USER_U,
   USER_V,
+  USER_X,
+  USER_Y,
 } from './testing/fixtures.js';
 import {
   attempt,
@@ -357,6 +363,74 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
         return sorted((await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id));
       });
       expect(visible).toEqual([ORG_A]);
+    });
+  });
+
+  // M2-6, CUS-2 / INV-7: one user who is a customer of both organizations. RLS must still show only
+  // the active organization's rows, however many memberships the user has.
+  describe('a customer of two organizations (X) and one with a deactivated membership (Y)', () => {
+    const seenInOrg = (organizationId: string, userId: string) =>
+      withOrganizationContext(database, { organizationId, userId }, async (tx) => ({
+        organizations: sorted((await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id)),
+        memberships: sorted((await tx.select({ id: memberships.id }).from(memberships)).map((row) => row.id)),
+      }));
+
+    it('in org A context X sees only A rows, in B context only B rows: the other membership is invisible', async () => {
+      const inA = await seenInOrg(ORG_A, USER_X);
+      expect(inA.organizations).toEqual([ORG_A]);
+      expect(inA.memberships).toContain(MEMBERSHIP_XA);
+      expect(inA.memberships).not.toContain(MEMBERSHIP_XB);
+
+      const inB = await seenInOrg(ORG_B, USER_X);
+      expect(inB.organizations).toEqual([ORG_B]);
+      expect(inB.memberships).toContain(MEMBERSHIP_XB);
+      expect(inB.memberships).not.toContain(MEMBERSHIP_XA);
+    });
+
+    it("X cannot update or read the other organization's membership from either context", async () => {
+      const result = await withOrganizationContext(database, { organizationId: ORG_A, userId: USER_X }, async (tx) => ({
+        updated: await tx
+          .update(memberships)
+          .set({ role: 'admin' })
+          .where(eq(memberships.id, MEMBERSHIP_XB))
+          .returning({ id: memberships.id }),
+        read: await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.id, MEMBERSHIP_XB)),
+      }));
+      expect(result).toEqual({ updated: [], read: [] });
+      const roleInB = await withSystemOrganizationContext(database, { organizationId: ORG_B }, async (tx) =>
+        (await tx.select({ role: memberships.role }).from(memberships).where(eq(memberships.id, MEMBERSHIP_XB)))[0]?.role,
+      );
+      expect(roleInB).toBe('customer');
+    });
+
+    it('with no organization set, X sees both of their own memberships and both organizations, and no one else’s', async () => {
+      const seen = await withUserContext(database, { userId: USER_X }, async (tx) => ({
+        memberships: sorted((await tx.select({ id: memberships.id }).from(memberships)).map((row) => row.id)),
+        organizations: sorted((await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id)),
+      }));
+      expect(seen).toEqual({
+        memberships: sorted([MEMBERSHIP_XA, MEMBERSHIP_XB]),
+        organizations: sorted([ORG_A, ORG_B]),
+      });
+    });
+
+    it('Y: the deactivated membership grants no organization, though the user may still read their own row', async () => {
+      const seen = await withUserContext(database, { userId: USER_Y }, async (tx) => ({
+        memberships: sorted((await tx.select({ id: memberships.id }).from(memberships)).map((row) => row.id)),
+        organizations: sorted((await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id)),
+      }));
+      expect(seen).toEqual({ memberships: sorted([MEMBERSHIP_YA, MEMBERSHIP_YB]), organizations: [ORG_A] });
+    });
+
+    it('Y cannot open an organization context for the deactivated membership', async () => {
+      const error: unknown = await withOrganizationContext(database, { organizationId: ORG_B, userId: USER_Y }, async () => 'ran').catch(
+        (rejected: unknown) => rejected,
+      );
+      expect(error).toBeInstanceOf(TenantContextError);
+      expect((error as TenantContextError).reason).toBe('no_active_membership');
+      await expect(
+        withOrganizationContext(database, { organizationId: ORG_A, userId: USER_Y }, async (_tx, active) => active),
+      ).resolves.toEqual({ id: MEMBERSHIP_YA, role: 'customer' });
     });
   });
 
