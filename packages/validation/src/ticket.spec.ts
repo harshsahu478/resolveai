@@ -3,6 +3,8 @@ import {
   createTicketMessageRequestSchema,
   createTicketRequestSchema,
   listTicketsQuerySchema,
+  staffNoteRequestSchema,
+  staffReplyRequestSchema,
   ticketBodySchema,
   ticketCategorySchema,
   ticketIdSchema,
@@ -150,6 +152,39 @@ describe('createTicketMessageRequestSchema', () => {
     expect(createTicketMessageRequestSchema.safeParse({ body: 'hi', status: 'resolved' }).success).toBe(false);
     expect(createTicketMessageRequestSchema.safeParse({ body: '  \t\n' }).success).toBe(false);
     expect(createTicketMessageRequestSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('staffReplyRequestSchema (M3-5b, L3)', () => {
+  it('takes a body and an optional boolean keepInProgress', () => {
+    expect(staffReplyRequestSchema.parse({ body: ' hi ' })).toEqual({ body: 'hi' });
+    expect(staffReplyRequestSchema.parse({ body: 'hi', keepInProgress: true })).toEqual({ body: 'hi', keepInProgress: true });
+    expect(staffReplyRequestSchema.parse({ body: 'hi', keepInProgress: false })).toEqual({ body: 'hi', keepInProgress: false });
+  });
+
+  it.each([
+    ['a visibility', { body: 'hi', visibility: 'internal' }],
+    ['a status', { body: 'hi', status: 'resolved' }],
+    ['an author', { body: 'hi', authorId: 'x' }],
+    ['a string keepInProgress', { body: 'hi', keepInProgress: 'true' }],
+    ['a numeric keepInProgress', { body: 'hi', keepInProgress: 1 }],
+    ['a null keepInProgress', { body: 'hi', keepInProgress: null }],
+    ['a whitespace-only body', { body: '  \t\n' }],
+    ['a body over 20,000 characters', { body: 'a'.repeat(20_001) }],
+    ['no body', { keepInProgress: true }],
+    ['no keys at all', {}],
+  ])('rejects %s', (_name, input) => {
+    expect(staffReplyRequestSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe('staffNoteRequestSchema (M3-5b, TKT-2)', () => {
+  it('takes a body and nothing else', () => {
+    expect(staffNoteRequestSchema.parse({ body: ' note ' })).toEqual({ body: 'note' });
+    expect(staffNoteRequestSchema.safeParse({ body: 'hi', keepInProgress: true }).success).toBe(false);
+    expect(staffNoteRequestSchema.safeParse({ body: 'hi', visibility: 'public' }).success).toBe(false);
+    expect(staffNoteRequestSchema.safeParse({ body: '' }).success).toBe(false);
+    expect(staffNoteRequestSchema.safeParse({}).success).toBe(false);
   });
 });
 
