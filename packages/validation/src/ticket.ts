@@ -72,6 +72,22 @@ export const createTicketMessageRequestSchema = z.strictObject({ body: ticketBod
 export type CreateTicketMessageRequest = z.infer<typeof createTicketMessageRequestSchema>;
 
 /**
+ * POST /api/v1/app/:orgSlug/tickets/:ticketId/replies (M3-5b, L3). A public staff reply. The route
+ * decides the visibility, so a `visibility`, author or status key is rejected. `keepInProgress`
+ * must be a JSON boolean; it only matters when the ticket would otherwise move to
+ * `pending_customer`, and is ignored otherwise.
+ */
+export const staffReplyRequestSchema = z.strictObject({
+  body: ticketBodySchema,
+  keepInProgress: z.boolean().optional(),
+});
+export type StaffReplyRequest = z.infer<typeof staffReplyRequestSchema>;
+
+/** POST /api/v1/app/:orgSlug/tickets/:ticketId/notes (M3-5b, TKT-2). An internal note: a body and nothing else. */
+export const staffNoteRequestSchema = z.strictObject({ body: ticketBodySchema });
+export type StaffNoteRequest = z.infer<typeof staffNoteRequestSchema>;
+
+/**
  * GET /api/v1/portal/:orgSlug/tickets. Not strict: an unknown query key is ignored, so it can't
  * change what the caller sees. The page size is at most 100 (a larger one is 422).
  */

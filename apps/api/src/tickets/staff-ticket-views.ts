@@ -70,6 +70,16 @@ export interface StaffTicketCommandResult {
   readonly ticket: StaffTicketDetailTicket;
 }
 
+/**
+ * What a reply or an internal note answers (M3-5b): the message as just stored and the ticket as it
+ * is now. The author is always the caller, so `author` is `staff` and `isYou` is true; no ID of a
+ * person and no email is attached to a message.
+ */
+export interface StaffTicketMessageResult {
+  readonly message: StaffTicketMessage;
+  readonly ticket: StaffTicketDetailTicket;
+}
+
 export interface StaffTicketPage {
   readonly items: StaffTicketSummary[];
   readonly nextCursor: string | null;
@@ -115,6 +125,15 @@ export function toStaffTicketDetailTicket(
     firstResponseAt: ticket.firstResponseAt ? ticket.firstResponseAt.toISOString() : null,
     resolvedAt: ticket.resolvedAt ? ticket.resolvedAt.toISOString() : null,
   };
+}
+
+/** The message the caller has just written, as the reply and note routes answer it. */
+export function toPostedStaffMessage(
+  stored: { readonly id: string; readonly createdAt: Date },
+  body: string,
+  visibility: TicketMessageRecord['visibility'],
+): StaffTicketMessage {
+  return { id: stored.id, body, visibility, author: 'staff', isYou: true, createdAt: stored.createdAt.toISOString() };
 }
 
 /**

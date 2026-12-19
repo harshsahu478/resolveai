@@ -148,6 +148,11 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
     );
   const STAFF_COMMANDS = ['claim', 'assign', 'unassign', 'resolve'] as const;
 
+  // The staff public reply and internal note routes (M3-5b): POST with a body.
+  const staffMessage = (name: 'replies' | 'notes', cookie: string, origin: string | null = WEB_ORIGIN) =>
+    ticketPost(`/api/v1/app/${ORG_SLUG}/tickets/${TICKET_ID}/${name}`, { body: 'Nope' }, cookie, origin);
+  const STAFF_MESSAGES = ['replies', 'notes'] as const;
+
   describe.each([
     ['is_anonymous is true, even with user_metadata claiming a verified email', { is_anonymous: true, user_metadata: { email_verified: true } }],
     ['is_anonymous is missing', { is_anonymous: undefined }],
@@ -192,6 +197,19 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
       const cookie = await withCookie(overrides);
       for (const origin of ['http://evil.localhost:5173', null]) {
         await staffCommand(name, cookie, origin).expect(403);
+      }
+      expect(databaseUses).toBe(0);
+    });
+
+    it.each(STAFF_MESSAGES)('cannot post to the staff %s route: 401, and the database is never reached', async (name) => {
+      await staffMessage(name, await withCookie(overrides)).expect(401);
+      expect(databaseUses).toBe(0);
+    });
+
+    it.each(STAFF_MESSAGES)('a wrong or missing Origin on the staff %s route is still 403, decided before the token is looked at', async (name) => {
+      const cookie = await withCookie(overrides);
+      for (const origin of ['http://evil.localhost:5173', null]) {
+        await staffMessage(name, cookie, origin).expect(403);
       }
       expect(databaseUses).toBe(0);
     });
@@ -260,6 +278,11 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
 
     it('GET the assignees list looks the user up, finds none, and is 401', async () => {
       await http().get(`/api/v1/app/${ORG_SLUG}/assignees`).set('Cookie', await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+    });
+
+    it.each(STAFF_MESSAGES)('the staff %s route looks the user up, finds none, and is 401', async (name) => {
+      await staffMessage(name, await withCookie({})).expect(401);
       expect(databaseUses).toBeGreaterThanOrEqual(1);
     });
 

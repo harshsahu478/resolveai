@@ -1,5 +1,10 @@
 import type { TicketMessageRecord, TicketRecord } from '@resolveai/database';
-import { toStaffTicketDetailTicket, toStaffTicketMessage, toStaffTicketSummary } from './staff-ticket-views.js';
+import {
+  toPostedStaffMessage,
+  toStaffTicketDetailTicket,
+  toStaffTicketMessage,
+  toStaffTicketSummary,
+} from './staff-ticket-views.js';
 
 const CALLER = 'e0000000-0000-4000-8000-0000000000e1';
 const OTHER_STAFF = 'e0000000-0000-4000-8000-0000000000e3';
@@ -143,5 +148,20 @@ describe('toStaffTicketMessage (TKT-2)', () => {
     expect(note).toMatchObject({ visibility: 'internal', author: 'staff', isYou: false });
     const mine = toStaffTicketMessage(message({ authorId: CALLER, visibility: 'public' }), REQUESTER, CALLER);
     expect(mine).toMatchObject({ visibility: 'public', author: 'staff', isYou: true });
+  });
+});
+
+describe('toPostedStaffMessage (M3-5b)', () => {
+  it('is the caller\'s own message: author staff, isYou true, exactly the staff message keys, no person ID', () => {
+    const view = toPostedStaffMessage({ id: 'f0000000-0000-4000-8000-000000000009', createdAt: new Date('2026-12-19T10:00:00.789Z') }, 'text', 'internal');
+    expect(view).toEqual({
+      id: 'f0000000-0000-4000-8000-000000000009',
+      body: 'text',
+      visibility: 'internal',
+      author: 'staff',
+      isYou: true,
+      createdAt: '2026-12-19T10:00:00.789Z',
+    });
+    expect(Object.keys(view).sort()).toEqual(Object.keys(toStaffTicketMessage(message(), REQUESTER, CALLER)).sort());
   });
 });
