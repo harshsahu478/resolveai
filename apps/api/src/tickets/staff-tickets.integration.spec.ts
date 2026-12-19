@@ -56,7 +56,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NOT_FOUND = { statusCode: 404, message: 'Not Found' };
 const MARKER = 'INTERNAL-NOTE-MARKER-4b8e1d'; // written into internal notes
 const BODY_WORD = 'BODYONLYWORD93'; // written into ticket bodies, never into subjects
-const SUMMARY_KEYS = ['assignment', 'category', 'createdAt', 'escalated', 'id', 'reference', 'status', 'subject', 'updatedAt'];
+const SUMMARY_KEYS = [
+  'assignee',
+  'assignment',
+  'category',
+  'createdAt',
+  'escalated',
+  'id',
+  'reference',
+  'requester',
+  'status',
+  'subject',
+  'updatedAt',
+];
 const DETAIL_TICKET_KEYS = [...SUMMARY_KEYS, 'firstResponseAt', 'resolvedAt'].sort();
 const MESSAGE_KEYS = ['author', 'body', 'createdAt', 'id', 'isYou', 'visibility'];
 

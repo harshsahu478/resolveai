@@ -1,4 +1,5 @@
-import { index, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, index, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { organizations } from './organizations.js';
 import { resolveai } from './resolveai.js';
 import { users } from './users.js';
@@ -31,6 +32,13 @@ export const memberships = resolveai.table(
       .references(() => users.id, { onDelete: 'restrict' }),
     role: membershipRole('role').notNull(),
     status: membershipStatus('status').notNull().default('active'),
+    /**
+     * A display copy of the account's verified email, copied once when the membership is created
+     * (M3-5a-2). Null for older rows and for anything that fails the check. Shown to staff of this
+     * organization only; never logged, never in audit events, never taken from a request body;
+     * not refreshed when the account's email changes. Erasure must clear it (DATA-2/DATA-3).
+     */
+    email: text('email'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -38,5 +46,9 @@ export const memberships = resolveai.table(
     unique('memberships_organization_id_user_id_key').on(table.organizationId, table.userId),
     unique('memberships_organization_id_id_key').on(table.organizationId, table.id),
     index('memberships_user_id_idx').on(table.userId),
+    check(
+      'memberships_email_format',
+      sql`${table.email} is null or (${table.email} = lower(btrim(${table.email})) and char_length(${table.email}) between 3 and 254 and ${table.email} ~ '^[^@\\s]+@[^@\\s]+$')`,
+    ),
   ],
 );

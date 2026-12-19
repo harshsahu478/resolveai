@@ -3,6 +3,7 @@
 import { ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
   type Database,
+  getMembershipEmails,
   getTicketById,
   InvalidTicketCursorError,
   listMessagesForStaff,
@@ -21,6 +22,7 @@ vi.mock('@resolveai/database', async (importOriginal) => {
   return {
     ...original,
     withOrganizationContext: vi.fn(),
+    getMembershipEmails: vi.fn(),
     getTicketById: vi.fn(),
     listMessagesForStaff: vi.fn(),
     listTicketsForStaff: vi.fn(),
@@ -59,6 +61,7 @@ const asMock = <T extends (...args: never[]) => unknown>(fn: T) => fn as unknown
 
 /** Runs the callback with a membership of the given role, as withOrganizationContext would. */
 function asRole(role: 'admin' | 'manager' | 'agent' | 'customer'): void {
+  asMock(getMembershipEmails).mockResolvedValue(new Map());
   asMock(withOrganizationContext).mockImplementation((async (_db: unknown, _ctx: unknown, work: (t: unknown, m: unknown) => unknown) =>
     work(tx, { id: MEMBERSHIP, role })) as never);
 }

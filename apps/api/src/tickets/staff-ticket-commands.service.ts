@@ -9,6 +9,7 @@ import {
 import {
   type ActiveMembership,
   type Database,
+  getMembershipEmails,
   getMembershipForAssignment,
   getTicketById,
   getTicketForUpdate,
@@ -30,7 +31,7 @@ import {
 } from '@resolveai/domain';
 import { DATABASE } from '../database/database.constants.js';
 import type { RequestTenant } from '../tenancy/request-tenant.js';
-import { type StaffTicketCommandResult, toStaffTicketDetailTicket } from './staff-ticket-views.js';
+import { personIdsOf, type StaffTicketCommandResult, toStaffTicketDetailTicket } from './staff-ticket-views.js';
 
 /** The four routes of M3-5a, named as in the URL. */
 export type StaffTicketCommandName = 'claim' | 'assign' | 'unassign' | 'resolve';
@@ -152,7 +153,8 @@ export class StaffTicketCommandsService {
       { actor: { type: 'user', userId: tenant.userId }, ip },
     );
     if (saved.outcome === 'conflict') throw new ConflictException('The ticket was changed by someone else. Reload it and try again');
-    return { ticket: toStaffTicketDetailTicket(saved.ticket, membership.id) };
+    const emails = await getMembershipEmails(tx, personIdsOf([saved.ticket]));
+    return { ticket: toStaffTicketDetailTicket(saved.ticket, membership.id, emails) };
   }
 
   /**

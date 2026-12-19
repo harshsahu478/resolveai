@@ -89,6 +89,8 @@ export async function addMemberForTest(
     userId: string;
     role: 'admin' | 'manager' | 'agent' | 'customer';
     status?: 'active' | 'deactivated';
+    /** The display email (M3-5a-2), stored as given: the column's check decides what is valid. */
+    email?: string;
   },
 ): Promise<string> {
   if (input.organizationId === ORG_A || input.organizationId === ORG_B) {
@@ -102,6 +104,7 @@ export async function addMemberForTest(
         userId: input.userId,
         role: input.role,
         ...(input.status ? { status: input.status } : {}),
+        ...(input.email !== undefined ? { email: input.email } : {}),
       })
       .returning({ id: memberships.id });
     return membership!.id;

@@ -25,9 +25,10 @@ export class OrganizationsController {
     @Req() request: Request,
     @Body({ schema: createOrganizationRequestSchema }) body: CreateOrganizationRequest,
   ): Promise<CreatedOrganizationResponse> {
-    const { userId } = await this.signedIn(request);
+    const { userId, email } = await this.signedIn(request);
+    // The email comes from the verified token, never from the body (the schema is strict).
     // The socket address until the trusted-proxy hop count is configured for deployment (open item).
-    return this.organizations.create(userId, body, request.ip);
+    return this.organizations.create(userId, email, body, request.ip);
   }
 
   @Get()

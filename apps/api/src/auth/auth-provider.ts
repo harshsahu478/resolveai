@@ -19,8 +19,10 @@ export interface AccessClaims {
   readonly sessionId: string;
   readonly emailVerified: boolean;
   /**
-   * The account's email, as the provider put it in the token. Groundwork for CUS-5 (allowed email
-   * domains); nothing reads, stores or logs it yet (DATA-2).
+   * The account's email, as the provider put it in the token. Read only by CookieIdentityResolver,
+   * which hands it to the two paths that create a membership, so it is copied once for display
+   * (`memberships.email`, M3-5a-2; DATA-2/DATA-3). Never logged, never audited. CUS-5 (allowed
+   * email domains) will use it too.
    */
   readonly email: string;
 }

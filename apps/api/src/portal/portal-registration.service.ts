@@ -26,8 +26,13 @@ export class PortalRegistrationService {
    * - Active staff member there: 409 (one role per user per organization).
    * - Deactivated membership there: 403; registering never reactivates it (TEN-10).
    */
-  async register(userId: string, slug: string, ip: string | undefined): Promise<PortalRegistrationResult> {
-    const result = await registerCustomerBySlug(this.database, { slug, userId, ip });
+  async register(
+    userId: string,
+    email: string,
+    slug: string,
+    ip: string | undefined,
+  ): Promise<PortalRegistrationResult> {
+    const result = await registerCustomerBySlug(this.database, { slug, userId, email, ip });
     if (result === 'not_found') throw new NotFoundException();
     switch (result.outcome) {
       case 'staff_member':

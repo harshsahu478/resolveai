@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.11 |
+| Version | 1.12 |
 | Status | Recommended zero-cost portfolio-demo baseline |
 | Date | 2026-12-19 |
 | Product source of truth | `PRD.md` v1.0 |
@@ -490,6 +490,7 @@ The PRD identity model is:
 
 - A global `user` can have memberships in multiple organizations.
 - A `membership` links one user to one organization and has exactly one role.
+- A `membership` also keeps a copy of the account's verified email (`memberships.email`, nullable), so staff can tell people apart: no names or emails are stored in `users`, and Supabase Auth stays the source of truth. It is organization-scoped by RLS, shown only to staff of that organization, never logged and never written to audit events. Existing rows are null until recreated; it is not refreshed when the account's email changes (no such flow exists yet).
 - Organization access comes from an active membership.
 - Staff routes use `/app/{org-slug}/...`; customer routes use `/portal/{org-slug}/...`.
 - The server resolves the organization from the route and checks membership.
@@ -860,7 +861,7 @@ Public replies remain approval-required under D1. Consequential customer-impacti
 - **Accepted disclosure.** Slugs are globally unique, so attempting to create an organization reveals whether a slug is already taken. This is accepted: slugs appear in public portal URLs anyway.
 - **Audit log (M1-4, AUD-1).** `resolveai.audit_events` is append-only for `resolveai_app`, which has SELECT and INSERT only, and it is under RLS like the other tenant tables. Its `organization_id` defaults to `current_org_id()` and the insert policy checks it, so an event always belongs to the transaction's organization. Events are written with `recordAuditEvent` inside the same `TenantTransaction` as the change they record. The actor (a user or the system) is checked in application code, not by RLS, because organization creation runs in a system context but records its user as the actor. Who may read the log (Admins, PRD §3.3) is enforced in the application layer. No trigger guards the table against its owner: under FORCE the owner has 0 rows to update or delete, but as the trusted migration owner it can still `TRUNCATE` or alter the table; revisit with DATA-3. Open items:
   - *Retention (DATA-3):* deleting old audit rows is impossible for the runtime role by design, so the retention job needs its own reviewed mechanism (for example a separate maintenance role).
-  - *Anonymization (DATA-2):* "keep the actor ID, drop the name and email" works only if names and emails are never stored. The table holds only the actor's ID, and `before`/`after` may hold only IDs and changed fields; each event type's tests must check this.
+  - *Anonymization (DATA-2):* "keep the actor ID, drop the name and email" works only if names and emails never reach the audit table. The table holds only the actor's ID, and `before`/`after` may hold only IDs and changed fields; each event type's tests must check this. The one stored copy of an email is `memberships.email` (§7.2); an erasure job must clear it, and retention is decided with DATA-3.
   - *Failed or denied actions:* their events can't be written inside the business transaction, because it rolls back. They need a separate transaction (relevant for AUD-5).
   - *Deleting an organization:* `organization_id … ON DELETE RESTRICT` blocks deleting an organization that has audit rows. Plan this together with DATA-3.
 - **Unresolved implementation decisions:** (1) the Supabase connection path (direct connection or Supavisor pooler in transaction mode) and confirming that transaction-local settings behave as TEN-4 requires on it; (2) confirming on hosted Supabase that a custom `LOGIN` role with these attributes can be created and that the connection string uses it.
@@ -1276,6 +1277,7 @@ If a future architecture change affects product behavior, data access, AI autono
 | 1.9 | 2026-12-18 | §11.2: tenant context helper, context functions, RLS policies, TEN-1 tenant root, owner under FORCE, slug disclosure; §18 item 14 narrowed (see §20.9). PRD unchanged at v1.0. |
 | 1.10 | 2026-12-18 | §11.2: append-only audit log design and its open items (see §20.10). PRD unchanged at v1.0. |
 | 1.11 | 2026-12-19 | §15.1/§16: Supabase CLI local stack now in place (Auth only); §6.3: adapter behaviour observed in M2-5; §18 item 1 narrowed (see §20.11). PRD unchanged at v1.0. |
+| 1.12 | 2026-12-19 | §7.2: `memberships.email` (display copy of the verified email); §11.2: DATA-2 note. PRD unchanged at v1.0. |
 
 ### 20.1 Version 1.1 change summary
 

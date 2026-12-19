@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { recordAuditEvent } from '../audit.js';
 import type { Database } from '../client.js';
 import { memberships, organizations } from '../schema/index.js';
+import { normalizeMembershipEmail } from './membership-email.js';
 import { type SlugLookupTransaction, withOrganizationSlugLookup, withSystemOrganizationContext } from '../tenant.js';
 
 /** The only organization columns a non-member may receive. */
@@ -30,6 +31,12 @@ export interface RegisterCustomerInput {
   readonly slug: string;
   /** The signed-in, verified user (AUTH-1, CUS-1): never derived from an email address. */
   readonly userId: string;
+  /**
+   * The caller's verified email from the access-token claims, copied onto a new membership for
+   * display (M3-5a-2). Never audited, never logged; null if it does not fit. An existing
+   * membership is never updated with it.
+   */
+  readonly email?: string | undefined;
   /** The client IP for the audit event (AUD-2). */
   readonly ip?: string;
 }
@@ -76,7 +83,13 @@ export async function registerCustomerBySlug(
   return withSystemOrganizationContext(database, { organizationId: organization.id }, async (tx) => {
     const [created] = await tx
       .insert(memberships)
-      .values({ organizationId: organization.id, userId: input.userId, role: 'customer', status: 'active' })
+      .values({
+        organizationId: organization.id,
+        userId: input.userId,
+        role: 'customer',
+        status: 'active',
+        email: normalizeMembershipEmail(input.email),
+      })
       .onConflictDoNothing({ target: [memberships.organizationId, memberships.userId] })
       .returning({ id: memberships.id });
     if (created) {

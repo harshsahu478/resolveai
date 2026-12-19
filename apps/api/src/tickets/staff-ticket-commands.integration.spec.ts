@@ -59,6 +59,7 @@ const BAD_ASSIGNEE = 'That member cannot be assigned';
 const SUBJECT_MARKER = 'SUBJECT-MARKER-5c2e7a';
 const BODY_MARKER = 'BODY-MARKER-91d4b8';
 const DETAIL_TICKET_KEYS = [
+  'assignee',
   'assignment',
   'category',
   'createdAt',
@@ -66,6 +67,7 @@ const DETAIL_TICKET_KEYS = [
   'firstResponseAt',
   'id',
   'reference',
+  'requester',
   'resolvedAt',
   'status',
   'subject',

@@ -49,6 +49,6 @@ export class CookieIdentityResolver implements IdentityResolver {
     }
     if (!claims?.emailVerified) return null;
     const user = await findUserByAuthIdentity(this.database, claims.authUserId);
-    return user ? { userId: user.id, sessionId: claims.sessionId } : null;
+    return user ? { userId: user.id, sessionId: claims.sessionId, email: claims.email } : null;
   }
 }

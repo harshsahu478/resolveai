@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable, NotFoundException, Unprocessabl
 import {
   type ActiveMembership,
   type Database,
+  getMembershipEmails,
   getTicketById,
   InvalidTicketCursorError,
   listMessagesForStaff,
@@ -18,6 +19,7 @@ import type { RequestTenant } from '../tenancy/request-tenant.js';
 import {
   type StaffTicketDetail,
   type StaffTicketPage,
+  personIdsOf,
   toStaffTicketDetailTicket,
   toStaffTicketMessage,
   toStaffTicketSummary,
@@ -47,8 +49,9 @@ export class StaffTicketsService {
       };
       try {
         const page = await listTicketsForStaff(tx, request);
+        const emails = await getMembershipEmails(tx, personIdsOf(page.items));
         return {
-          items: page.items.map((ticket) => toStaffTicketSummary(ticket, membership.id)),
+          items: page.items.map((ticket) => toStaffTicketSummary(ticket, membership.id, emails)),
           nextCursor: page.nextCursor,
         };
       } catch (error) {
@@ -64,8 +67,9 @@ export class StaffTicketsService {
       const ticket = await getTicketById(tx, ticketId);
       if (!ticket) throw new NotFoundException();
       const messages = await listMessagesForStaff(tx, ticket.id);
+      const emails = await getMembershipEmails(tx, personIdsOf([ticket]));
       return {
-        ticket: toStaffTicketDetailTicket(ticket, membership.id),
+        ticket: toStaffTicketDetailTicket(ticket, membership.id, emails),
         messages: messages.map((message) => toStaffTicketMessage(message, ticket.requesterId, membership.id)),
       };
     });

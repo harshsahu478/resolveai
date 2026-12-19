@@ -14,6 +14,12 @@ export {
   registerCustomerBySlug,
   type RegisterCustomerInput,
 } from './repositories/portal.js';
+export {
+  getMembershipEmails,
+  listActiveStaff,
+  normalizeMembershipEmail,
+  type StaffMemberSummary,
+} from './repositories/membership-email.js';
 export { type ActiveMembershipBySlug, findActiveMembershipBySlug } from './repositories/tenancy.js';
 export {
   type AddTicketMessageInput,

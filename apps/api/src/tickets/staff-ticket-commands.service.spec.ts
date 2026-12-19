@@ -4,6 +4,7 @@
 import { ConflictException, ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
   type Database,
+  getMembershipEmails,
   getMembershipForAssignment,
   getTicketById,
   getTicketForUpdate,
@@ -24,6 +25,7 @@ vi.mock('@resolveai/database', async (importOriginal) => {
     withOrganizationContext: vi.fn(),
     getTicketById: vi.fn(),
     getTicketForUpdate: vi.fn(),
+    getMembershipEmails: vi.fn(),
     getMembershipForAssignment: vi.fn(),
     saveTicketChange: vi.fn(),
   };
@@ -63,6 +65,7 @@ const tx = {} as TenantTransaction;
 const asMock = <T extends (...args: never[]) => unknown>(fn: T) => fn as unknown as MockedFunction<T>;
 
 function asRole(role: 'admin' | 'manager' | 'agent' | 'customer'): void {
+  asMock(getMembershipEmails).mockResolvedValue(new Map());
   asMock(withOrganizationContext).mockImplementation((async (_db: unknown, _ctx: unknown, work: (t: unknown, m: unknown) => unknown) =>
     work(tx, { id: ME, role })) as never);
 }

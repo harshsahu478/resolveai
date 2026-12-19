@@ -6,6 +6,12 @@ export interface Identity {
   readonly userId: string;
   /** The auth session's stable ID, which the CSRF token is bound to. */
   readonly sessionId: string;
+  /**
+   * The verified email from the access-token claims. It exists only to be copied onto a new
+   * membership for display (M3-5a-2): never log it, never audit it, never put it in a response
+   * or in the tenant context.
+   */
+  readonly email: string;
 }
 
 /**
