@@ -78,12 +78,18 @@ export async function ensureTenancyFixtures(database: Database): Promise<void> {
  * Test-only: adds an active membership with `role` in an organization a test created itself, for
  * staff roles the API can't create yet (invitations are TEN-10), and returns its ID. The fixture
  * organizations are refused: resolveai_app has no DELETE, so a row added there would stay for good.
- * The user must already exist (signing in creates it). Only *.spec.ts files may use this
- * (tenant-static.spec.ts).
+ * The user must already exist (signing in creates it). `status` defaults to `active`; a test that
+ * needs a deactivated member (an ineligible assignee, INV-2) passes `deactivated`. Only *.spec.ts
+ * files may use this (tenant-static.spec.ts).
  */
 export async function addMemberForTest(
   database: Database,
-  input: { organizationId: string; userId: string; role: 'admin' | 'manager' | 'agent' | 'customer' },
+  input: {
+    organizationId: string;
+    userId: string;
+    role: 'admin' | 'manager' | 'agent' | 'customer';
+    status?: 'active' | 'deactivated';
+  },
 ): Promise<string> {
   if (input.organizationId === ORG_A || input.organizationId === ORG_B) {
     throw new Error('addMemberForTest must not write into the shared fixture organizations');
@@ -91,7 +97,12 @@ export async function addMemberForTest(
   return withSystemOrganizationContext(database, { organizationId: input.organizationId }, async (tx) => {
     const [membership] = await tx
       .insert(memberships)
-      .values({ organizationId: input.organizationId, userId: input.userId, role: input.role })
+      .values({
+        organizationId: input.organizationId,
+        userId: input.userId,
+        role: input.role,
+        ...(input.status ? { status: input.status } : {}),
+      })
       .returning({ id: memberships.id });
     return membership!.id;
   });
