@@ -111,5 +111,13 @@ export const staffListTicketsQuerySchema = z.object({
 });
 export type StaffListTicketsQuery = z.infer<typeof staffListTicketsQuerySchema>;
 
+/**
+ * POST /api/v1/app/:orgSlug/tickets/:ticketId/assign (M3-5a; TKT-4). The assignee is a membership
+ * ID. Unknown keys are rejected: nothing else (status, escalation, requester) may ride along.
+ * Whether that membership may be assigned (INV-2) is decided by the domain, not by this shape.
+ */
+export const assignTicketRequestSchema = z.strictObject({ assigneeId: z.uuid() });
+export type AssignTicketRequest = z.infer<typeof assignTicketRequestSchema>;
+
 /** A ticket ID in a URL. Anything else (a reference number, junk) is not a ticket: 404. */
 export const ticketIdSchema = z.uuid();

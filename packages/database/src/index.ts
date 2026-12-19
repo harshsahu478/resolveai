@@ -18,10 +18,12 @@ export { type ActiveMembershipBySlug, findActiveMembershipBySlug } from './repos
 export {
   type AddTicketMessageInput,
   addTicketMessage,
+  type AssignmentCandidate,
   type AuditContext,
   createTicket,
   type CreateTicketInput,
   DEFAULT_PAGE_SIZE,
+  getMembershipForAssignment,
   getTicketById,
   getTicketForRequester,
   getTicketForUpdate,
