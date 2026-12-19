@@ -38,7 +38,8 @@ export type StaffTicketCommandName = 'claim' | 'assign' | 'unassign' | 'resolve'
 
 const ALREADY_ASSIGNED = 'This ticket is already assigned';
 
-function toTicketState(ticket: TicketRecord): TicketState {
+/** The domain's view of a ticket row. Shared with the message routes (M3-5b). */
+export function toTicketState(ticket: TicketRecord): TicketState {
   return {
     organizationId: ticket.organizationId,
     status: ticket.status,
