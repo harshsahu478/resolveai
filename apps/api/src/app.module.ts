@@ -7,9 +7,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { PortalModule } from './portal/portal.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
+import { TicketsModule } from './tickets/tickets.module.js';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, TenancyModule, OrganizationsModule, PortalModule],
+  imports: [DatabaseModule, AuthModule, TenancyModule, OrganizationsModule, PortalModule, TicketsModule],
   providers: [
     // As providers rather than app.useGlobal*(), so the testing module applies them too.
     { provide: APP_PIPE, useFactory: createValidationPipe },

@@ -134,15 +134,17 @@ export async function getTicketForUpdate(tx: TenantTransaction, ticketId: string
 /**
  * A customer's read: the context organization AND the caller's own membership as requester
  * (CUS-2, CUS-3). Someone else's ticket, another organization's ticket and a malformed id are
- * all `undefined`, so the three cases look the same (404).
+ * all `undefined`, so the three cases look the same (404). `lock` also locks the row until the
+ * transaction ends, as `getTicketForUpdate` does, but only for the requester's own ticket.
  */
 export async function getTicketForRequester(
   tx: TenantTransaction,
   ticketId: string,
   requesterMembershipId: string,
+  options: { readonly lock?: boolean } = {},
 ): Promise<TicketRecord | undefined> {
   if (!isUuid(ticketId) || !isUuid(requesterMembershipId)) return undefined;
-  const [row] = await tx
+  const query = tx
     .select()
     .from(tickets)
     .where(
@@ -153,6 +155,7 @@ export async function getTicketForRequester(
       ),
     )
     .limit(1);
+  const [row] = await (options.lock ? query.for('update') : query);
   return row;
 }
 

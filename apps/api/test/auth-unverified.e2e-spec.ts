@@ -29,6 +29,7 @@ const SETTINGS_URL = `${ISSUER}/settings`;
 const AUTH_USER_ID = '6f1c2a9e-3333-4000-8000-000000000003';
 const SESSION_ID = '6f1c2a9e-4444-4000-8000-000000000004';
 const ORG_SLUG = 'some-org-zz';
+const TICKET_ID = '6f1c2a9e-5555-4000-8000-000000000005';
 
 describe('an account whose token is not verified (AUTH-1, e2e)', () => {
   let app: INestApplication<App>;
@@ -126,6 +127,17 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
     return call;
   };
 
+  // The customer ticket routes (M3-3). Same shape as the helpers above.
+  const ticketPost = (path: string, body: object, cookie: string, origin: string | null = WEB_ORIGIN) => {
+    const call = http().post(path).set('Cookie', cookie);
+    if (origin) call.set('Origin', origin);
+    return call.send(body);
+  };
+  const createTicket = (cookie: string, origin: string | null = WEB_ORIGIN) =>
+    ticketPost(`/api/v1/portal/${ORG_SLUG}/tickets`, { subject: 'Nope', body: 'Nope' }, cookie, origin);
+  const replyToTicket = (cookie: string, origin: string | null = WEB_ORIGIN) =>
+    ticketPost(`/api/v1/portal/${ORG_SLUG}/tickets/${TICKET_ID}/messages`, { body: 'Nope' }, cookie, origin);
+
   describe.each([
     ['is_anonymous is true, even with user_metadata claiming a verified email', { is_anonymous: true, user_metadata: { email_verified: true } }],
     ['is_anonymous is missing', { is_anonymous: undefined }],
@@ -145,8 +157,25 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
       ['GET /auth/session', '/api/v1/auth/session'],
       ['GET a staff route', `/api/v1/app/${ORG_SLUG}/context`],
       ['GET a portal route', `/api/v1/portal/${ORG_SLUG}/context`],
+      ['GET the ticket list', `/api/v1/portal/${ORG_SLUG}/tickets`],
+      ['GET a ticket', `/api/v1/portal/${ORG_SLUG}/tickets/${TICKET_ID}`],
     ])('%s is 401', async (_route, path) => {
       await http().get(path).set('Cookie', await withCookie(overrides)).expect(401);
+      expect(databaseUses).toBe(0);
+    });
+
+    it('cannot create a ticket or reply to one: 401, and the database is never reached', async () => {
+      await createTicket(await withCookie(overrides)).expect(401);
+      await replyToTicket(await withCookie(overrides)).expect(401);
+      expect(databaseUses).toBe(0);
+    });
+
+    it('a wrong or missing Origin on a ticket route is still 403, decided before the token is looked at', async () => {
+      const cookie = await withCookie(overrides);
+      for (const origin of ['http://evil.localhost:5173', null]) {
+        await createTicket(cookie, origin).expect(403);
+        await replyToTicket(cookie, origin).expect(403);
+      }
       expect(databaseUses).toBe(0);
     });
 
@@ -184,6 +213,19 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
 
     it('POST portal registration looks the user up, finds none, and is 401', async () => {
       await register(await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+    });
+
+    it('POST /tickets and a reply look the user up, find none, and are 401', async () => {
+      await createTicket(await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+      databaseUses = 0;
+      await replyToTicket(await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+    });
+
+    it('GET the ticket list looks the user up, finds none, and is 401', async () => {
+      await http().get(`/api/v1/portal/${ORG_SLUG}/tickets`).set('Cookie', await withCookie({})).expect(401);
       expect(databaseUses).toBeGreaterThanOrEqual(1);
     });
   });

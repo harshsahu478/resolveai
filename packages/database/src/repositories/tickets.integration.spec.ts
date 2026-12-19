@@ -359,6 +359,21 @@ describe.skipIf(!databaseUrl && !inCi)('tickets (integration, needs DATABASE_URL
       });
     });
 
+    it('the lock option returns the requester\'s own ticket and still nothing else', async () => {
+      await inTransaction(async (tx) => {
+        await setTestContext(tx, { organizationId: ORG_A, userId: USER_X });
+        const { ticket } = await createTicket(asTenant(tx), {
+          requesterMembershipId: MEMBERSHIP_XA,
+          subject: 's',
+          body: 'b',
+          actor: userActor(USER_X),
+        });
+        expect(await getTicketForRequester(asTenant(tx), ticket.id, MEMBERSHIP_XA, { lock: true })).toMatchObject({ id: ticket.id });
+        expect(await getTicketForRequester(asTenant(tx), ticket.id, MEMBERSHIP_YA, { lock: true })).toBeUndefined();
+        expect(await getTicketForRequester(asTenant(tx), 'RAI-1', MEMBERSHIP_XA, { lock: true })).toBeUndefined();
+      });
+    });
+
     it("X's memberships in A and B give no access across: another org's ticket id through this org is not found (CUS-2)", async () => {
       await inTransaction(async (tx) => {
         await setTestContext(tx, { organizationId: ORG_B, userId: USER_X });

@@ -180,6 +180,9 @@ importers:
       '@resolveai/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@resolveai/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@resolveai/validation':
         specifier: workspace:*
         version: link:../../packages/validation
