@@ -18,6 +18,11 @@ export interface AccessClaims {
   readonly authUserId: string;
   readonly sessionId: string;
   readonly emailVerified: boolean;
+  /**
+   * The account's email, as the provider put it in the token. Groundwork for CUS-5 (allowed email
+   * domains); nothing reads, stores or logs it yet (DATA-2).
+   */
+  readonly email: string;
 }
 
 export interface AuthProvider {
@@ -58,7 +63,18 @@ export class AuthNotConfiguredError extends Error {
 }
 
 /**
- * The production binding until the Supabase adapter exists (M2-5). Auth endpoints answer 503 and
+ * Thrown by a provider when the auth service cannot be used right now: the network failed, it timed
+ * out, it answered 5xx, or it is rate limiting this API. The API answers 503.
+ */
+export class AuthUnavailableError extends Error {
+  constructor() {
+    super('The authentication provider is unavailable');
+    this.name = 'AuthUnavailableError';
+  }
+}
+
+/**
+ * The production binding when no Supabase project is configured (SUPABASE_URL unset). Auth endpoints answer 503 and
  * no access token is ever valid, so protected routes answer 401. There is deliberately no switch
  * (env var, config flag, header) that turns on the in-memory fake; tests use overrideProvider.
  */

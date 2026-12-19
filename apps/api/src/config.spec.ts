@@ -12,6 +12,7 @@ describe('readConfig', () => {
       databaseUrl: VALID_URL,
       webOrigin: 'http://localhost:5173',
       csrfSecret: Buffer.from(CSRF_HEX, 'hex'),
+      supabase: undefined,
     });
   });
 
@@ -73,5 +74,59 @@ describe('readConfig', () => {
   ])('rejects a CSRF_SECRET with %s, without echoing it', (_reason, secret) => {
     expect(() => readConfig({ ...BASE, CSRF_SECRET: secret })).toThrow('CSRF_SECRET must be at least 32 bytes');
     expect(() => readConfig({ ...BASE, CSRF_SECRET: secret })).not.toThrow(secret);
+  });
+
+  describe('Supabase (SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)', () => {
+    const KEY = 'sb_publishable_test-value-1234567890';
+    const URL_OK = 'http://127.0.0.1:54321';
+
+    it('is undefined when both are unset or empty: no auth provider is configured', () => {
+      expect(readConfig(BASE).supabase).toBeUndefined();
+      expect(readConfig({ ...BASE, SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '' }).supabase).toBeUndefined();
+    });
+
+    it('reads both when set, as the local stack prints them', () => {
+      expect(readConfig({ ...BASE, SUPABASE_URL: URL_OK, SUPABASE_PUBLISHABLE_KEY: KEY }).supabase).toEqual({
+        url: URL_OK,
+        publishableKey: KEY,
+      });
+    });
+
+    it('accepts an https project URL', () => {
+      const url = 'https://abcdefgh.supabase.co';
+      expect(readConfig({ ...BASE, SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: KEY }).supabase?.url).toBe(url);
+    });
+
+    it.each([
+      ['only the URL', { SUPABASE_URL: URL_OK }],
+      ['only the key', { SUPABASE_PUBLISHABLE_KEY: KEY }],
+    ])('refuses %s', (_case, extra) => {
+      expect(() => readConfig({ ...BASE, ...extra })).toThrow('must be set together');
+    });
+
+    it.each([
+      ['a trailing slash', 'http://127.0.0.1:54321/', 'must be an origin only'],
+      ['a path', 'http://127.0.0.1:54321/auth/v1', 'must be an origin only'],
+      ['another scheme', 'ftp://127.0.0.1', 'must start with http://'],
+      ['garbage', 'not a url', 'not a valid URL'],
+    ])('refuses a URL with %s', (_case, url, message) => {
+      expect(() => readConfig({ ...BASE, SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: KEY })).toThrow(message);
+    });
+
+    const legacyJwt = (role: string) =>
+      `${Buffer.from('{"alg":"HS256"}').toString('base64url')}.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.sig`;
+
+    it.each([
+      ['a sb_secret_ key', 'sb_secret_test-value-1234567890'],
+      ['a legacy service_role key', legacyJwt('service_role')],
+    ])('refuses %s without echoing it', (_case, key) => {
+      const act = () => readConfig({ ...BASE, SUPABASE_URL: URL_OK, SUPABASE_PUBLISHABLE_KEY: key });
+      expect(act).toThrow('never allowed here');
+      expect(act).not.toThrow(key);
+    });
+
+    it('accepts a legacy anon key', () => {
+      expect(readConfig({ ...BASE, SUPABASE_URL: URL_OK, SUPABASE_PUBLISHABLE_KEY: legacyJwt('anon') }).supabase).toBeDefined();
+    });
   });
 });

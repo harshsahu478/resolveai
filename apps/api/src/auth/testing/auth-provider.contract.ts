@@ -82,13 +82,14 @@ export function authProviderContract(name: string, setup: () => Promise<AuthProv
       });
 
       it('a verified account signs in, and its access token proves who it is', async () => {
-        const { provider, session, authUserId } = await signedIn();
+        const { provider, session, authUserId, email } = await signedIn();
         expect(session.authUserId).toBe(authUserId);
         expect(session.accessTokenExpiresAt.getTime()).toBeGreaterThan(Date.now());
         expect(await provider.verifyAccessToken(session.accessToken)).toEqual({
           authUserId,
           sessionId: session.sessionId,
           emailVerified: true,
+          email,
         });
       });
 
