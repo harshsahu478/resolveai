@@ -82,5 +82,34 @@ export const listTicketsQuerySchema = z.object({
 });
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
 
+/** Must equal TicketQueue in @resolveai/database; the API's ticket-literals spec checks it. */
+export const TICKET_QUEUE_VALUES = ['mine', 'unassigned', 'escalated', 'all'] as const;
+export type TicketQueueValue = (typeof TICKET_QUEUE_VALUES)[number];
+
+/** Longest search term; a subject is at most 200 characters, so a longer term can never match. */
+export const TICKET_SEARCH_MAX_LENGTH = TICKET_SUBJECT_MAX_LENGTH;
+
+/**
+ * A subject search term (TKT-5). Trimmed; blank (empty or whitespace-only) means "no search".
+ * Control characters, NUL and lone surrogates are rejected: PostgreSQL would fail on them (500).
+ * `%`, `_` and `\` are ordinary characters here; the repository escapes them.
+ */
+export const ticketSearchSchema = text(TICKET_SEARCH_MAX_LENGTH, ANY_CONTROL).transform((value) =>
+  value === '' ? undefined : value,
+);
+
+/**
+ * GET /api/v1/app/:orgSlug/tickets (M3-4; TKT-5). `queue` is required. Not strict: an unknown query
+ * key is ignored, so it can't change what the caller sees. The page size is at most 100.
+ */
+export const staffListTicketsQuerySchema = z.object({
+  queue: z.enum(TICKET_QUEUE_VALUES),
+  status: z.enum(TICKET_STATUS_VALUES).optional(),
+  q: ticketSearchSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(TICKET_PAGE_SIZE_MAX).optional(),
+  cursor: z.string().min(1).max(300).optional(),
+});
+export type StaffListTicketsQuery = z.infer<typeof staffListTicketsQuerySchema>;
+
 /** A ticket ID in a URL. Anything else (a reference number, junk) is not a ticket: 404. */
 export const ticketIdSchema = z.uuid();
