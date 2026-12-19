@@ -46,7 +46,7 @@ class FakeIdentityResolver implements IdentityResolver {
   userId: string | null = null;
 
   async resolve(): Promise<Identity | null> {
-    return this.userId ? { userId: this.userId, sessionId: `session-of-${this.userId}` } : null;
+    return this.userId ? { userId: this.userId, sessionId: `session-of-${this.userId}`, email: `${this.userId}@example.test` } : null;
   }
 }
 

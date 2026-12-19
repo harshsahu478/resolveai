@@ -34,10 +34,11 @@ export class OrganizationsService {
   /** J1 / TEN-8: the creator becomes the new organization's Admin. A taken slug is 409. */
   async create(
     creatorUserId: string,
+    creatorEmail: string,
     input: { name: string; slug: string },
     ip: string | undefined,
   ): Promise<CreatedOrganizationResponse> {
-    const created = await createOrganizationWithAdmin(this.database, { ...input, creatorUserId, ip });
+    const created = await createOrganizationWithAdmin(this.database, { ...input, creatorUserId, creatorEmail, ip });
     if (created === 'slug_taken') throw new ConflictException('That slug is already taken');
     const { id, name, slug } = created.organization;
     return { organization: { id, name, slug }, role: 'admin' };

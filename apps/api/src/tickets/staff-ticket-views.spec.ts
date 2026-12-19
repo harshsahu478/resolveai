@@ -4,6 +4,11 @@ import { toStaffTicketDetailTicket, toStaffTicketMessage, toStaffTicketSummary }
 const CALLER = 'e0000000-0000-4000-8000-0000000000e1';
 const OTHER_STAFF = 'e0000000-0000-4000-8000-0000000000e3';
 const REQUESTER = 'e0000000-0000-4000-8000-0000000000e5';
+const EMAILS = new Map<string, string | null>([
+  [REQUESTER, 'customer@example.test'],
+  [OTHER_STAFF, 'agent@example.test'],
+  [CALLER, null],
+]);
 
 const ticket = (overrides: Partial<TicketRecord> = {}): TicketRecord => ({
   id: 'f0000000-0000-4000-8000-000000000001',
@@ -35,7 +40,7 @@ const message = (overrides: Partial<TicketMessageRecord> = {}): TicketMessageRec
 
 describe('toStaffTicketSummary (M3-4)', () => {
   it('has exactly the fields staff may see in a queue', () => {
-    expect(toStaffTicketSummary(ticket(), CALLER)).toEqual({
+    expect(toStaffTicketSummary(ticket(), CALLER, EMAILS)).toEqual({
       id: 'f0000000-0000-4000-8000-000000000001',
       reference: 'RAI-1042',
       subject: 'Printer on fire',
@@ -43,16 +48,18 @@ describe('toStaffTicketSummary (M3-4)', () => {
       status: 'in_progress',
       escalated: true,
       assignment: 'other',
+      requester: { email: 'customer@example.test' },
+      assignee: { email: 'agent@example.test' },
       createdAt: '2026-12-19T09:00:00.123Z',
       updatedAt: '2026-12-19T09:30:00.456Z',
     });
   });
 
   it('shows assignment relative to the caller and never sends a membership ID', () => {
-    expect(toStaffTicketSummary(ticket({ assigneeId: null }), CALLER).assignment).toBe('unassigned');
-    expect(toStaffTicketSummary(ticket({ assigneeId: CALLER }), CALLER).assignment).toBe('you');
-    expect(toStaffTicketSummary(ticket({ assigneeId: OTHER_STAFF }), CALLER).assignment).toBe('other');
-    const json = JSON.stringify(toStaffTicketSummary(ticket({ assigneeId: CALLER }), CALLER));
+    expect(toStaffTicketSummary(ticket({ assigneeId: null }), CALLER, EMAILS).assignment).toBe('unassigned');
+    expect(toStaffTicketSummary(ticket({ assigneeId: CALLER }), CALLER, EMAILS).assignment).toBe('you');
+    expect(toStaffTicketSummary(ticket({ assigneeId: OTHER_STAFF }), CALLER, EMAILS).assignment).toBe('other');
+    const json = JSON.stringify(toStaffTicketSummary(ticket({ assigneeId: CALLER }), CALLER, EMAILS));
     for (const id of [CALLER, OTHER_STAFF, REQUESTER, 'a0000000-0000-4000-8000-00000000000a']) {
       expect(json).not.toContain(id);
     }
@@ -60,26 +67,41 @@ describe('toStaffTicketSummary (M3-4)', () => {
 
   it('does not pass along a column it does not name (a row widened later stays internal)', () => {
     const widened = { ...ticket(), priority: 'urgent', secret: 'x' } as TicketRecord;
-    expect(Object.keys(toStaffTicketSummary(widened, CALLER)).sort()).toEqual([
+    expect(Object.keys(toStaffTicketSummary(widened, CALLER, EMAILS)).sort()).toEqual([
+      'assignee',
       'assignment',
       'category',
       'createdAt',
       'escalated',
       'id',
       'reference',
+      'requester',
       'status',
       'subject',
       'updatedAt',
     ]);
   });
+
+  it('labels people by email only: null for an unknown email, null assignee when unassigned', () => {
+    const unknown = toStaffTicketSummary(ticket({ assigneeId: CALLER }), CALLER, EMAILS);
+    expect(unknown.assignee).toEqual({ email: null });
+    expect(toStaffTicketSummary(ticket({ assigneeId: null }), CALLER, EMAILS).assignee).toBeNull();
+    expect(toStaffTicketSummary(ticket(), CALLER, new Map()).requester).toEqual({ email: null });
+  });
+
+  it('never sends a membership ID next to an email', () => {
+    const json = JSON.stringify(toStaffTicketSummary(ticket(), CALLER, EMAILS));
+    for (const id of [CALLER, OTHER_STAFF, REQUESTER]) expect(json).not.toContain(id);
+  });
 });
 
 describe('toStaffTicketDetailTicket', () => {
   it('adds only the two SLA timestamps', () => {
-    const detail = toStaffTicketDetailTicket(ticket({ resolvedAt: new Date('2026-12-19T11:00:00.000Z') }), CALLER);
+    const detail = toStaffTicketDetailTicket(ticket({ resolvedAt: new Date('2026-12-19T11:00:00.000Z') }), CALLER, EMAILS);
     expect(detail.firstResponseAt).toBe('2026-12-19T10:00:00.000Z');
     expect(detail.resolvedAt).toBe('2026-12-19T11:00:00.000Z');
     expect(Object.keys(detail).sort()).toEqual([
+      'assignee',
       'assignment',
       'category',
       'createdAt',
@@ -87,6 +109,7 @@ describe('toStaffTicketDetailTicket', () => {
       'firstResponseAt',
       'id',
       'reference',
+      'requester',
       'resolvedAt',
       'status',
       'subject',
@@ -95,7 +118,7 @@ describe('toStaffTicketDetailTicket', () => {
   });
 
   it('shows null for timestamps not set yet', () => {
-    const detail = toStaffTicketDetailTicket(ticket({ firstResponseAt: null }), CALLER);
+    const detail = toStaffTicketDetailTicket(ticket({ firstResponseAt: null }), CALLER, EMAILS);
     expect(detail.firstResponseAt).toBeNull();
     expect(detail.resolvedAt).toBeNull();
   });

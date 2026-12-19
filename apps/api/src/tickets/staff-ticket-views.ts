@@ -4,15 +4,24 @@
 // Like the customer views, every response is built here field by field: never a spread, never a
 // database row. A column added to the tickets table later stays internal until someone decides
 // otherwise. What is deliberately left out:
-// - Membership, user and organization IDs, and the raw reference number. Nothing stores a name or
-//   an email, so an ID would tell a person nothing, and who is assigned is shown as `unassigned`,
-//   `you` or `other`. Who the requester is, and a members list, come with the M3-5a plan.
+// - Membership, user and organization IDs, and the raw reference number. Who is assigned is shown
+//   as `unassigned`, `you` or `other`, and a person as the email copy kept on their membership
+//   (`memberships.email`, M3-5a-2), which is null for older memberships. Nothing here is ever
+//   shown to a customer: the customer views (ticket-views.ts) have no person labels at all.
 // - Message bodies in a list: only the detail carries them.
 import type { TicketMessageRecord, TicketRecord } from '@resolveai/database';
 import { formatReference } from './ticket-views.js';
 
 /** Relative to the caller: no membership ID is sent. */
 export type StaffAssignment = 'unassigned' | 'you' | 'other';
+
+/** How staff recognise a person: the verified email copied onto their membership, or null if unknown. */
+export interface StaffPersonLabel {
+  readonly email: string | null;
+}
+
+/** Emails by membership ID, from `getMembershipEmails`. A missing entry reads as an unknown email. */
+export type EmailLookup = ReadonlyMap<string, string | null>;
 
 /** A ticket in a queue. */
 export interface StaffTicketSummary {
@@ -25,6 +34,10 @@ export interface StaffTicketSummary {
   /** What the Escalated queue lists (ESC-3). */
   readonly escalated: boolean;
   readonly assignment: StaffAssignment;
+  /** Who raised the ticket. */
+  readonly requester: StaffPersonLabel;
+  /** Who holds it, or null when unassigned. */
+  readonly assignee: StaffPersonLabel | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -67,7 +80,16 @@ function assignmentOf(ticket: TicketRecord, callerMembershipId: string): StaffAs
   return ticket.assigneeId === callerMembershipId ? 'you' : 'other';
 }
 
-export function toStaffTicketSummary(ticket: TicketRecord, callerMembershipId: string): StaffTicketSummary {
+/** The membership IDs whose emails these tickets need: one lookup per request. */
+export function personIdsOf(tickets: readonly TicketRecord[]): string[] {
+  return tickets.flatMap((ticket) => (ticket.assigneeId ? [ticket.requesterId, ticket.assigneeId] : [ticket.requesterId]));
+}
+
+export function toStaffTicketSummary(
+  ticket: TicketRecord,
+  callerMembershipId: string,
+  emails: EmailLookup,
+): StaffTicketSummary {
   return {
     id: ticket.id,
     reference: formatReference(ticket.number),
@@ -76,14 +98,20 @@ export function toStaffTicketSummary(ticket: TicketRecord, callerMembershipId: s
     status: ticket.status,
     escalated: ticket.escalated,
     assignment: assignmentOf(ticket, callerMembershipId),
+    requester: { email: emails.get(ticket.requesterId) ?? null },
+    assignee: ticket.assigneeId ? { email: emails.get(ticket.assigneeId) ?? null } : null,
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString(),
   };
 }
 
-export function toStaffTicketDetailTicket(ticket: TicketRecord, callerMembershipId: string): StaffTicketDetailTicket {
+export function toStaffTicketDetailTicket(
+  ticket: TicketRecord,
+  callerMembershipId: string,
+  emails: EmailLookup,
+): StaffTicketDetailTicket {
   return {
-    ...toStaffTicketSummary(ticket, callerMembershipId),
+    ...toStaffTicketSummary(ticket, callerMembershipId, emails),
     firstResponseAt: ticket.firstResponseAt ? ticket.firstResponseAt.toISOString() : null,
     resolvedAt: ticket.resolvedAt ? ticket.resolvedAt.toISOString() : null,
   };

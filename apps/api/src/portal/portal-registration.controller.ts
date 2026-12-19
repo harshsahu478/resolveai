@@ -44,7 +44,7 @@ export class PortalRegistrationController {
     if (!slug.success) throw new NotFoundException();
 
     // The socket address until the trusted-proxy hop count is configured for deployment (open item).
-    const result = await this.registration.register(identity.userId, slug.data, request.ip);
+    const result = await this.registration.register(identity.userId, identity.email, slug.data, request.ip);
     response.status(result.created ? HttpStatus.CREATED : HttpStatus.OK);
     return result.body;
   }
