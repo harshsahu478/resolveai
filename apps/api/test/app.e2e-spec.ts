@@ -5,16 +5,20 @@ import { App } from 'supertest/types.js';
 import type { Database } from '@resolveai/database';
 import { configureApp } from './../src/app-setup.js';
 import { AppModule } from './../src/app.module.js';
+import { AUTH_CONFIG } from './../src/auth/auth-config.js';
 import { DATABASE } from './../src/database/database.constants.js';
 
 // The real provider needs DATABASE_URL and a running PostgreSQL. This test checks HTTP wiring,
-// so it uses a fake database that never connects. The identity resolver is NOT overridden: this
-// is the production wiring, where nobody can be signed in until M2-2.
+// so it uses a fake database that never connects, and fixed auth settings instead of env vars.
+// The auth provider and identity resolver are NOT overridden: this is the production wiring, in
+// which no auth service is configured until M2-5, so nobody can be signed in.
 const fakeDatabase: Database = {
   db: {} as Database['db'],
   ping: async () => {},
   close: async () => {},
 };
+
+const WEB_ORIGIN = 'http://localhost:5173';
 
 describe('API wiring (e2e)', () => {
   let app: INestApplication<App>;
@@ -25,6 +29,8 @@ describe('API wiring (e2e)', () => {
     })
       .overrideProvider(DATABASE)
       .useValue(fakeDatabase)
+      .overrideProvider(AUTH_CONFIG)
+      .useValue({ webOrigin: WEB_ORIGIN, csrfSecret: Buffer.alloc(32, 7) })
       .compile();
 
     app = moduleFixture.createNestApplication({ logger: false });
@@ -72,4 +78,30 @@ describe('API wiring (e2e)', () => {
       await request(app.getHttpServer()).get(path).expect(401, { statusCode: 401, message: 'Unauthorized' });
     },
   );
+
+  it('a session cookie never signs anyone in while no auth service is configured', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/session')
+      .set('Cookie', '__Host-ra_access=anything')
+      .expect(401);
+  });
+
+  it.each([
+    ['sign-up', { email: 'a@example.test', password: '12345678' }],
+    ['sign-in', { email: 'a@example.test', password: 'x' }],
+    ['verify-email', { tokenHash: 'abc', type: 'signup' }],
+  ])('POST /api/v1/auth/%s answers 503 while no auth service is configured', async (path, body) => {
+    await request(app.getHttpServer())
+      .post(`/api/v1/auth/${path}`)
+      .set('Origin', WEB_ORIGIN)
+      .send(body)
+      .expect(503, { statusCode: 503, error: 'Service Unavailable', message: 'Authentication is not available' });
+  });
+
+  it('the CSRF Origin check runs first: a POST without Origin is 403, not 503', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/sign-up')
+      .send({ email: 'a@example.test', password: '12345678' })
+      .expect(403);
+  });
 });

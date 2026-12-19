@@ -3,8 +3,9 @@
 //
 // Uses the shared fixtures from @resolveai/database/testing:
 //   U: admin in A, customer in B.  V: agent in B only.  W: deactivated agent in A only.
-// Sign-in does not exist yet (M2-2), so a FakeIdentityResolver replaces the production
-// NoIdentityResolver through overrideProvider. Nothing else can enable it.
+// A FakeIdentityResolver replaces the production CookieIdentityResolver through overrideProvider,
+// so these tests can pick the caller directly. Nothing else can enable it. The same guard behind
+// real cookie sessions is covered in auth/auth.integration.spec.ts.
 //
 // DATABASE_URL (as resolveai_app) comes from the environment or apps/api/.env. Locally the suite
 // skips without it; in CI (CI=true) a missing URL fails instead.
@@ -27,6 +28,7 @@ import {
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../app-setup.js';
+import { AUTH_CONFIG } from '../auth/auth-config.js';
 import { AppModule } from '../app.module.js';
 import { IDENTITY_RESOLVER, type Identity, type IdentityResolver } from '../common/identity.js';
 import { loadEnvFileIfPresent } from '../config.js';
@@ -40,7 +42,7 @@ class FakeIdentityResolver implements IdentityResolver {
   userId: string | null = null;
 
   async resolve(): Promise<Identity | null> {
-    return this.userId ? { userId: this.userId } : null;
+    return this.userId ? { userId: this.userId, sessionId: `session-of-${this.userId}` } : null;
   }
 }
 
@@ -61,6 +63,8 @@ describe.skipIf(!databaseUrl && !inCi)('organization routes (integration, needs 
       .useValue(database)
       .overrideProvider(IDENTITY_RESOLVER)
       .useValue(identity)
+      .overrideProvider(AUTH_CONFIG)
+      .useValue({ webOrigin: 'http://localhost:5173', csrfSecret: Buffer.alloc(32, 1) })
       .compile();
     app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
     configureApp(app);

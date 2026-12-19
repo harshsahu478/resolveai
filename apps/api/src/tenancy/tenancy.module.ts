@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import { IDENTITY_RESOLVER, NoIdentityResolver } from '../common/identity.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { OrgMembershipGuard } from './org-membership.guard.js';
 import { PortalContextController, StaffContextController } from './tenancy.controller.js';
 
 @Module({
+  imports: [AuthModule],
   controllers: [StaffContextController, PortalContextController],
-  providers: [OrgMembershipGuard, { provide: IDENTITY_RESOLVER, useClass: NoIdentityResolver }],
+  providers: [OrgMembershipGuard],
 })
 export class TenancyModule {}

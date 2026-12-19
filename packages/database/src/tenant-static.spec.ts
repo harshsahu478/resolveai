@@ -78,6 +78,14 @@ describe('tenant context static checks', () => {
     expect(users.filter((file) => !allowed(file))).toEqual([]);
   });
 
+  it('the global users table is queried only by repositories/users.ts, the fixtures and tests', () => {
+    const usersQuery = /\b(from|insert|update|delete|innerJoin|leftJoin|rightJoin|fullJoin)\(\s*users\b|resolveai\.users\b/;
+    const users = files.filter((file) => usersQuery.test(read(file)));
+    expect(users).toContain('packages/database/src/repositories/users.ts');
+    const allowed = new Set(['packages/database/src/repositories/users.ts', 'packages/database/src/testing/fixtures.ts']);
+    expect(users.filter((file) => !allowed.has(file) && !file.endsWith('.spec.ts'))).toEqual([]);
+  });
+
   it('@resolveai/database/testing is imported only by test files', () => {
     const users = files
       .filter((file) => file !== thisFile)
