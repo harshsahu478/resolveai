@@ -5,3 +5,4 @@ export { users } from './users.js';
 export { organizations } from './organizations.js';
 export { membershipRole, membershipStatus, memberships } from './memberships.js';
 export { auditActorType, auditEvents } from './audit-events.js';
+export { ticketCounters, ticketMessages, ticketMessageVisibility, tickets, ticketStatus } from './tickets.js';

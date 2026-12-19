@@ -212,6 +212,14 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
         { table: 'organizations', policy: 'organizations_select', cmd: 'SELECT', roles: '{resolveai_app}' },
         { table: 'organizations', policy: 'organizations_select_by_slug', cmd: 'SELECT', roles: '{resolveai_app}' },
         { table: 'organizations', policy: 'organizations_update', cmd: 'UPDATE', roles: '{resolveai_app}' },
+        { table: 'ticket_counters', policy: 'ticket_counters_insert', cmd: 'INSERT', roles: '{resolveai_app}' },
+        { table: 'ticket_counters', policy: 'ticket_counters_select', cmd: 'SELECT', roles: '{resolveai_app}' },
+        { table: 'ticket_counters', policy: 'ticket_counters_update', cmd: 'UPDATE', roles: '{resolveai_app}' },
+        { table: 'ticket_messages', policy: 'ticket_messages_insert', cmd: 'INSERT', roles: '{resolveai_app}' },
+        { table: 'ticket_messages', policy: 'ticket_messages_select', cmd: 'SELECT', roles: '{resolveai_app}' },
+        { table: 'tickets', policy: 'tickets_insert', cmd: 'INSERT', roles: '{resolveai_app}' },
+        { table: 'tickets', policy: 'tickets_select', cmd: 'SELECT', roles: '{resolveai_app}' },
+        { table: 'tickets', policy: 'tickets_update', cmd: 'UPDATE', roles: '{resolveai_app}' },
       ]);
     });
 
@@ -480,7 +488,15 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
             (!table.has_organization_id && table.table !== 'organizations'),
         );
       expect(problems).toEqual([]);
-      expect(tables.map((table) => table.table)).toEqual(['audit_events', 'memberships', 'organizations', 'users']);
+      expect(tables.map((table) => table.table)).toEqual([
+        'audit_events',
+        'memberships',
+        'organizations',
+        'ticket_counters',
+        'ticket_messages',
+        'tickets',
+        'users',
+      ]);
     });
 
     it('users has exactly the columns reviewed for running without RLS', async () => {
