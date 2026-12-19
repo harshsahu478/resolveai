@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import {
+  type SessionResponse,
   type SignInRequest,
   signInRequestSchema,
   type SignUpRequest,
@@ -12,12 +13,6 @@ import { IDENTITY_RESOLVER, type IdentityResolver } from '../common/identity.js'
 import { AuthService } from './auth.service.js';
 import { Csrf } from './csrf.guard.js';
 import { clearSessionCookies, readSessionCookies, setSessionCookies } from './session-cookies.js';
-
-export interface SessionResponse {
-  readonly user: { readonly id: string };
-  /** Send back in the X-CSRF-Token header on every state-changing request. */
-  readonly csrfToken: string;
-}
 
 /**
  * /api/v1/auth (ARCHITECTURE §6.3). Tokens travel only in HttpOnly cookies, never in a body.

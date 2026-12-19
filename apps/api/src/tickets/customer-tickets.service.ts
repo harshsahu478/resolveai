@@ -22,14 +22,18 @@ import {
   withOrganizationContext,
 } from '@resolveai/database';
 import { applyCommand, createTicket as decideNewTicket, type MemberActor, type TicketState } from '@resolveai/domain';
-import type { CreateTicketMessageRequest, CreateTicketRequest, ListTicketsQuery } from '@resolveai/validation';
+import type {
+  CreateTicketMessageRequest,
+  CreateTicketRequest,
+  CustomerTicketDetail,
+  CustomerTicketMessage,
+  CustomerTicketPage,
+  CustomerTicketSummary,
+  ListTicketsQuery,
+} from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
 import type { RequestTenant } from '../tenancy/request-tenant.js';
 import {
-  type CustomerTicketDetail,
-  type CustomerTicketMessage,
-  type CustomerTicketPage,
-  type CustomerTicketSummary,
   toCustomerTicketMessage,
   toCustomerTicketSummary,
 } from './ticket-views.js';

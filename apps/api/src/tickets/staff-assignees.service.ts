@@ -1,21 +1,9 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type Database, listActiveStaff, TenantContextError, withOrganizationContext } from '@resolveai/database';
 import { can } from '@resolveai/domain';
+import type { StaffAssigneeList } from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
 import type { RequestTenant } from '../tenancy/request-tenant.js';
-
-/** One person a ticket can be assigned to. `id` is what `POST .../assign` takes as `assigneeId`. */
-export interface StaffAssignee {
-  readonly id: string;
-  readonly role: 'admin' | 'manager' | 'agent';
-  /** The email copy on the membership; null for memberships created before it existed. */
-  readonly email: string | null;
-  readonly isYou: boolean;
-}
-
-export interface StaffAssigneeList {
-  readonly items: StaffAssignee[];
-}
 
 /**
  * The people a Manager+ can assign tickets to (M3-5a-2; PRD TKT-3, §3.3). The PRD does not say who

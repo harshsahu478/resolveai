@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Inject, Post, Req, UnauthorizedException } from '@nestjs/common';
-import { type CreateOrganizationRequest, createOrganizationRequestSchema } from '@resolveai/validation';
-import type { Request } from 'express';
-import { type Identity, IDENTITY_RESOLVER, type IdentityResolver } from '../common/identity.js';
 import {
   type CreatedOrganizationResponse,
+  type CreateOrganizationRequest,
+  createOrganizationRequestSchema,
   type MembershipEntry,
-  OrganizationsService,
-} from './organizations.service.js';
+} from '@resolveai/validation';
+import type { Request } from 'express';
+import { type Identity, IDENTITY_RESOLVER, type IdentityResolver } from '../common/identity.js';
+import { OrganizationsService } from './organizations.service.js';
 
 /**
  * /api/v1/organizations: not under /app/:orgSlug, because creation has no organization yet and

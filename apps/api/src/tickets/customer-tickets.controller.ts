@@ -4,6 +4,9 @@ import {
   createTicketMessageRequestSchema,
   type CreateTicketRequest,
   createTicketRequestSchema,
+  type CustomerTicketDetail,
+  type CustomerTicketPage,
+  type CustomerTicketSummary,
   type ListTicketsQuery,
   listTicketsQuerySchema,
   ticketIdSchema,
@@ -12,7 +15,6 @@ import type { Request } from 'express';
 import { TenantRoute } from '../tenancy/org-membership.guard.js';
 import { CurrentTenant, type RequestTenant } from '../tenancy/request-tenant.js';
 import { type CustomerReplyResult, CustomerTicketsService } from './customer-tickets.service.js';
-import type { CustomerTicketDetail, CustomerTicketPage, CustomerTicketSummary } from './ticket-views.js';
 
 /**
  * /api/v1/portal/:orgSlug/tickets (M3-3; PRD TKT-1, TKT-2, CUS-2..4).

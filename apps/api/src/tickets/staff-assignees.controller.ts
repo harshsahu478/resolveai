@@ -1,7 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
+import type { StaffAssigneeList } from '@resolveai/validation';
 import { TenantRoute } from '../tenancy/org-membership.guard.js';
 import { CurrentTenant, type RequestTenant } from '../tenancy/request-tenant.js';
-import { type StaffAssigneeList, StaffAssigneesService } from './staff-assignees.service.js';
+import { StaffAssigneesService } from './staff-assignees.service.js';
 
 /**
  * GET /api/v1/app/:orgSlug/assignees (M3-5a-2; PRD TKT-3, TEN-7). Read-only, so no CSRF token.

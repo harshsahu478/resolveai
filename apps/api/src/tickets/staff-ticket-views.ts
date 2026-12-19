@@ -10,80 +10,16 @@
 //   shown to a customer: the customer views (ticket-views.ts) have no person labels at all.
 // - Message bodies in a list: only the detail carries them.
 import type { TicketMessageRecord, TicketRecord } from '@resolveai/database';
+import type {
+  StaffAssignment,
+  StaffTicketDetailTicket,
+  StaffTicketMessage,
+  StaffTicketSummary,
+} from '@resolveai/validation';
 import { formatReference } from './ticket-views.js';
-
-/** Relative to the caller: no membership ID is sent. */
-export type StaffAssignment = 'unassigned' | 'you' | 'other';
-
-/** How staff recognise a person: the verified email copied onto their membership, or null if unknown. */
-export interface StaffPersonLabel {
-  readonly email: string | null;
-}
 
 /** Emails by membership ID, from `getMembershipEmails`. A missing entry reads as an unknown email. */
 export type EmailLookup = ReadonlyMap<string, string | null>;
-
-/** A ticket in a queue. */
-export interface StaffTicketSummary {
-  readonly id: string;
-  /** Display only (`RAI-1042`): never an access key. */
-  readonly reference: string;
-  readonly subject: string;
-  readonly category: string | null;
-  readonly status: TicketRecord['status'];
-  /** What the Escalated queue lists (ESC-3). */
-  readonly escalated: boolean;
-  readonly assignment: StaffAssignment;
-  /** Who raised the ticket. */
-  readonly requester: StaffPersonLabel;
-  /** Who holds it, or null when unassigned. */
-  readonly assignee: StaffPersonLabel | null;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
-/** The ticket in the detail view: the summary plus the timestamps SLA tracking will use (TKT-8). */
-export interface StaffTicketDetailTicket extends StaffTicketSummary {
-  readonly firstResponseAt: string | null;
-  readonly resolvedAt: string | null;
-}
-
-export interface StaffTicketMessage {
-  readonly id: string;
-  readonly body: string;
-  /** Staff see both kinds, visually distinguished (TKT-2). */
-  readonly visibility: TicketMessageRecord['visibility'];
-  /** The requester or a staff member. No membership or user IDs. */
-  readonly author: 'customer' | 'staff';
-  /** True for the caller's own messages. */
-  readonly isYou: boolean;
-  readonly createdAt: string;
-}
-
-export interface StaffTicketDetail {
-  readonly ticket: StaffTicketDetailTicket;
-  readonly messages: StaffTicketMessage[];
-}
-
-/** What a ticket command (claim, assign, unassign, resolve) answers: the ticket as it is now. */
-export interface StaffTicketCommandResult {
-  readonly ticket: StaffTicketDetailTicket;
-}
-
-/**
- * What a reply or an internal note answers (M3-5b): the message as just stored and the ticket as it
- * is now. The author is always the caller, so `author` is `staff` and `isYou` is true; no ID of a
- * person and no email is attached to a message.
- */
-export interface StaffTicketMessageResult {
-  readonly message: StaffTicketMessage;
-  readonly ticket: StaffTicketDetailTicket;
-}
-
-export interface StaffTicketPage {
-  readonly items: StaffTicketSummary[];
-  readonly nextCursor: string | null;
-}
 
 function assignmentOf(ticket: TicketRecord, callerMembershipId: string): StaffAssignment {
   if (ticket.assigneeId === null) return 'unassigned';

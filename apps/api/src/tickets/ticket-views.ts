@@ -5,36 +5,7 @@
 // internal until someone decides otherwise. Internal notes are kept out twice: the customer
 // message read (`listPublicMessages`) can't return them, and `toCustomerTicketMessage` refuses one.
 import type { TicketMessageRecord, TicketRecord } from '@resolveai/database';
-
-/** A ticket in a list, and the ticket in a create or reply response. */
-export interface CustomerTicketSummary {
-  readonly id: string;
-  /** Display only (`RAI-1042`): never an access key (CUS-4). */
-  readonly reference: string;
-  readonly subject: string;
-  readonly category: string | null;
-  readonly status: TicketRecord['status'];
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
-export interface CustomerTicketMessage {
-  readonly id: string;
-  readonly body: string;
-  /** `you` for the caller's own messages, `support` for staff. No membership or user IDs. */
-  readonly author: 'you' | 'support';
-  readonly createdAt: string;
-}
-
-export interface CustomerTicketDetail {
-  readonly ticket: CustomerTicketSummary;
-  readonly messages: CustomerTicketMessage[];
-}
-
-export interface CustomerTicketPage {
-  readonly items: CustomerTicketSummary[];
-  readonly nextCursor: string | null;
-}
+import type { CustomerTicketMessage, CustomerTicketSummary } from '@resolveai/validation';
 
 export function formatReference(number: number): string {
   return `RAI-${number}`;
