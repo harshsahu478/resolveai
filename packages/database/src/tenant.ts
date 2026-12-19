@@ -1,11 +1,13 @@
-// The only ways to open a tenant context (ARCHITECTURE §7.3, §11.2; PRD TEN-3, TEN-6, TEN-8).
+// The only ways to open a tenant context (ARCHITECTURE §7.3, §11.2; PRD TEN-3, TEN-6, TEN-8,
+// CUS-1).
 //
 // Each helper validates its IDs before opening a transaction, then sets them transaction-locally
 // with set_config(..., true) as the transaction's first statement, so the context disappears at
 // commit or rollback and can never leak to the next user of a pooled connection (TEN-4).
 //
-// `work` receives a branded transaction type. Repositories take TenantTransaction or
-// UserTransaction, never the raw pool, so a tenant query without context is a type error.
+// `work` receives a branded transaction type. Repositories take TenantTransaction,
+// UserTransaction or SlugLookupTransaction, never the raw pool, so a tenant query without
+// context is a type error.
 // RLS in the database stays the backstop.
 import { and, eq, sql } from 'drizzle-orm';
 import type { Database, Transaction } from './client.js';
@@ -13,12 +15,19 @@ import { membershipRole, memberships } from './schema/index.js';
 
 declare const tenantBrand: unique symbol;
 declare const userBrand: unique symbol;
+declare const slugLookupBrand: unique symbol;
 
 /** A transaction with an organization context set. */
 export type TenantTransaction = Transaction & { readonly [tenantBrand]: true };
 
 /** A transaction with only a user context set: no organization is active. */
 export type UserTransaction = Transaction & { readonly [userBrand]: true };
+
+/**
+ * A transaction with neither an organization nor a user, only a slug to look up: RLS shows at
+ * most the one organization with that exact slug, and nothing else.
+ */
+export type SlugLookupTransaction = Transaction & { readonly [slugLookupBrand]: true };
 
 export type MembershipRole = (typeof membershipRole.enumValues)[number];
 
@@ -28,11 +37,16 @@ export interface ActiveMembership {
   readonly role: MembershipRole;
 }
 
-export type TenantContextFailure = 'invalid_organization_id' | 'invalid_user_id' | 'no_active_membership';
+export type TenantContextFailure =
+  | 'invalid_organization_id'
+  | 'invalid_user_id'
+  | 'invalid_slug'
+  | 'no_active_membership';
 
 const failureMessages: Record<TenantContextFailure, string> = {
   invalid_organization_id: 'tenant context: organizationId is not a valid UUID',
   invalid_user_id: 'tenant context: userId is not a valid UUID',
+  invalid_slug: 'tenant context: slug is not a valid organization slug',
   no_active_membership: 'tenant context: the user has no active membership in the organization',
 };
 
@@ -48,6 +62,16 @@ export class TenantContextError extends Error {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The organizations_slug_format check (schema/organizations.ts).
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+function requireSlug(value: unknown): string {
+  if (typeof value !== 'string' || value.length < 3 || value.length > 63 || !SLUG.test(value)) {
+    throw new TenantContextError('invalid_slug');
+  }
+  return value;
+}
 
 function requireUuid(value: unknown, failure: TenantContextFailure): string {
   if (typeof value !== 'string' || !UUID.test(value)) throw new TenantContextError(failure);
@@ -123,5 +147,28 @@ export async function withUserContext<T>(
   return database.db.transaction(async (tx) => {
     await setContext(tx, '', userId);
     return work(tx as UserTransaction);
+  });
+}
+
+/**
+ * Looks up an organization by its exact slug for a caller who is not a member of it yet:
+ * customer portal registration (CUS-1, ARCHITECTURE §11.2). No organization and no user are set;
+ * the policy organizations_select_by_slug (migration 0007) then shows only the organization with
+ * this slug, and memberships and audit events stay invisible. Every caller is listed in an
+ * allowlist in tenant-static.spec.ts. RLS exposes whole rows, so callers select only the columns
+ * they need.
+ */
+export async function withOrganizationSlugLookup<T>(
+  database: Database,
+  context: { slug: string },
+  work: (tx: SlugLookupTransaction) => Promise<T>,
+): Promise<T> {
+  const slug = requireSlug(context.slug);
+  return database.db.transaction(async (tx) => {
+    await tx.execute(sql`
+      select set_config('app.current_org_id', '', true),
+             set_config('app.current_user_id', '', true),
+             set_config('app.lookup_org_slug', ${slug}, true)`);
+    return work(tx as SlugLookupTransaction);
   });
 }

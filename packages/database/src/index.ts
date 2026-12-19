@@ -7,6 +7,13 @@ export {
   listActiveMembershipsForUser,
   type MembershipSummary,
 } from './repositories/organizations.js';
+export {
+  type CustomerRegistration,
+  type CustomerRegistrationOutcome,
+  type PortalOrganization,
+  registerCustomerBySlug,
+  type RegisterCustomerInput,
+} from './repositories/portal.js';
 export { type ActiveMembershipBySlug, findActiveMembershipBySlug } from './repositories/tenancy.js';
 export { ensureUserForAuthIdentity, findUserByAuthIdentity } from './repositories/users.js';
 export {
@@ -14,6 +21,7 @@ export {
   type MembershipRole,
   TenantContextError,
   type TenantContextFailure,
+  type SlugLookupTransaction,
   type TenantTransaction,
   type UserTransaction,
   withOrganizationContext,

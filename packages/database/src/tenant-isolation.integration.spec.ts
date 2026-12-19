@@ -1,5 +1,6 @@
 // Tenant isolation at the database layer (M1-3): RLS, context helpers and pool safety.
 // ARCHITECTURE §7.3, §11.2, §13.2, §13.3 S1–S5; PRD TEN-1, TEN-2, TEN-3, TEN-4, TEN-8.
+// M2-4 adds the slug lookup for non-members (CUS-1, migration 0007).
 // The API half of S1/S2 (404 for another org's resources) arrives with the first endpoints.
 //
 // Fixtures: TEN-4 needs data that survives across separate transactions, and resolveai_app has
@@ -13,11 +14,12 @@ import { randomUUID } from 'node:crypto';
 import { eq, type SQL, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDatabase, type Database } from './client.js';
-import { memberships, organizations, users } from './schema/index.js';
+import { auditEvents, memberships, organizations, users } from './schema/index.js';
 import {
   TenantContextError,
   type TenantTransaction,
   withOrganizationContext,
+  withOrganizationSlugLookup,
   withSystemOrganizationContext,
   withUserContext,
 } from './tenant.js';
@@ -202,6 +204,7 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
         { table: 'memberships', policy: 'memberships_update', cmd: 'UPDATE', roles: '{resolveai_app}' },
         { table: 'organizations', policy: 'organizations_insert', cmd: 'INSERT', roles: '{resolveai_app}' },
         { table: 'organizations', policy: 'organizations_select', cmd: 'SELECT', roles: '{resolveai_app}' },
+        { table: 'organizations', policy: 'organizations_select_by_slug', cmd: 'SELECT', roles: '{resolveai_app}' },
         { table: 'organizations', policy: 'organizations_update', cmd: 'UPDATE', roles: '{resolveai_app}' },
       ]);
     });
@@ -243,6 +246,90 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
       expect((await visibleWithoutContext(database)).rows).toEqual([
         { organizations: 0, memberships: 0, org: null, user: null },
       ]);
+    });
+  });
+
+  describe('slug lookup for non-members (CUS-1, ARCHITECTURE §11.2, migration 0007)', () => {
+    const SLUG_A = 'isolation-test-a';
+    const SLUG_B = 'isolation-test-b';
+
+    /** Everything the runtime role can see in a lookup transaction for `slug`. */
+    function seenInLookup(slug: string) {
+      return withOrganizationSlugLookup(database, { slug }, async (tx) => ({
+        organizations: (await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id),
+        memberships: (await tx.select({ id: memberships.id }).from(memberships)).length,
+        auditEvents: (await tx.select({ id: auditEvents.id }).from(auditEvents)).length,
+      }));
+    }
+
+    it('shows exactly the organization with that slug, and no memberships or audit events', async () => {
+      expect(await seenInLookup(SLUG_A)).toEqual({ organizations: [ORG_A], memberships: 0, auditEvents: 0 });
+      expect(await seenInLookup(SLUG_B)).toEqual({ organizations: [ORG_B], memberships: 0, auditEvents: 0 });
+    });
+
+    it('shows nothing for an unknown slug', async () => {
+      expect(await seenInLookup(`unknown-${randomUUID().slice(0, 8)}`)).toEqual({
+        organizations: [],
+        memberships: 0,
+        auditEvents: 0,
+      });
+    });
+
+    it.each(['', 'ab', 'a'.repeat(64), 'Isolation-Test-A', 'isolation--test-a', "x' or '1'='1", undefined, 42])(
+      'rejects slug %j before opening a transaction',
+      async (slug) => {
+        const work = vi.fn(async () => 'ran');
+        const error: unknown = await withOrganizationSlugLookup(database, { slug: slug as string }, work).then(
+          () => undefined,
+          (rejected: unknown) => rejected,
+        );
+        expect(error).toBeInstanceOf(TenantContextError);
+        expect((error as TenantContextError).reason).toBe('invalid_slug');
+        expect(work).not.toHaveBeenCalled();
+      },
+    );
+
+    it('has no effect while an organization is in the context', async () => {
+      const visible = await inRolledBackTransaction(database, async (tx) => {
+        await setTestContext(tx, { organizationId: ORG_A });
+        await tx.execute(sql`select set_config('app.lookup_org_slug', ${SLUG_B}, true)`);
+        return (await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id);
+      });
+      expect(visible).toEqual([ORG_A]);
+    });
+
+    it('has no effect while a user is in the context', async () => {
+      // V is a member of B only: with V in the context, the lookup slug of A must not show A.
+      const visible = await inRolledBackTransaction(database, async (tx) => {
+        await setTestContext(tx, { userId: USER_V });
+        await tx.execute(sql`select set_config('app.lookup_org_slug', ${SLUG_A}, true)`);
+        return (await tx.select({ id: organizations.id }).from(organizations)).map((row) => row.id);
+      });
+      expect(visible).toEqual([ORG_B]);
+    });
+
+    it('cannot be used to write: updating the looked-up organization affects 0 rows (TEN-2)', async () => {
+      const updated = await inRolledBackTransaction(database, async (tx) => {
+        await tx.execute(sql`select set_config('app.lookup_org_slug', ${SLUG_A}, true)`);
+        return tx
+          .update(organizations)
+          .set({ name: 'hijacked' })
+          .where(eq(organizations.id, ORG_A))
+          .returning({ id: organizations.id });
+      });
+      expect(updated).toEqual([]);
+    });
+
+    it('leaves no lookup slug on the pooled connection for the next transaction (TEN-4)', async () => {
+      expect((await seenInLookup(SLUG_A)).organizations).toEqual([ORG_A]);
+      // The suite uses one connection, so this runs on the same one.
+      expect(
+        (
+          await database.db.execute(sql`
+            select (select count(*) from resolveai.organizations)::int as organizations,
+                   resolveai.current_lookup_slug() as slug`)
+        ).rows,
+      ).toEqual([{ organizations: 0, slug: null }]);
     });
   });
 
@@ -330,6 +417,23 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
           where table_schema = 'resolveai' and table_name = 'users' order by ordinal_position`),
       ).toEqual([{ column: 'id' }, { column: 'auth_user_id' }, { column: 'created_at' }, { column: 'updated_at' }]);
     });
+
+    it('organizations has exactly the columns reviewed for the non-member slug lookup', async () => {
+      // RLS exposes whole rows: a non-member's slug lookup (migration 0007) can see every column
+      // at the database level. A new column fails this test on purpose: review what non-members
+      // can then see (ARCHITECTURE §11.2).
+      expect(
+        await rows(sql`
+          select column_name as column from information_schema.columns
+          where table_schema = 'resolveai' and table_name = 'organizations' order by ordinal_position`),
+      ).toEqual([
+        { column: 'id' },
+        { column: 'name' },
+        { column: 'slug' },
+        { column: 'created_at' },
+        { column: 'updated_at' },
+      ]);
+    });
   });
 
   describe('privileges on the context functions and enum types', () => {
@@ -354,9 +458,10 @@ describe.skipIf(!databaseUrl && !inCi)('tenant isolation (integration, TEN-2–4
           select
             has_function_privilege('resolveai.current_org_id()', 'EXECUTE') as org_function,
             has_function_privilege('resolveai.current_user_id()', 'EXECUTE') as user_function,
+            has_function_privilege('resolveai.current_lookup_slug()', 'EXECUTE') as lookup_function,
             has_type_privilege('resolveai.membership_role', 'USAGE') as role_type,
             has_type_privilege('resolveai.membership_status', 'USAGE') as status_type`),
-      ).toEqual([{ org_function: true, user_function: true, role_type: false, status_type: false }]);
+      ).toEqual([{ org_function: true, user_function: true, lookup_function: true, role_type: false, status_type: false }]);
     });
   });
 });
