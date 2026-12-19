@@ -29,6 +29,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../app-setup.js';
 import { AUTH_CONFIG } from '../auth/auth-config.js';
+import { AUTH_PROVIDER, UnconfiguredAuthProvider } from '../auth/auth-provider.js';
 import { AppModule } from '../app.module.js';
 import { IDENTITY_RESOLVER, type Identity, type IdentityResolver } from '../common/identity.js';
 import { loadEnvFileIfPresent } from '../config.js';
@@ -63,6 +64,9 @@ describe.skipIf(!databaseUrl && !inCi)('organization routes (integration, needs 
       .useValue(database)
       .overrideProvider(IDENTITY_RESOLVER)
       .useValue(identity)
+      // Never the real adapter, even if the shell exports SUPABASE_* for the real-stack tests.
+      .overrideProvider(AUTH_PROVIDER)
+      .useValue(new UnconfiguredAuthProvider())
       .overrideProvider(AUTH_CONFIG)
       .useValue({ webOrigin: 'http://localhost:5173', csrfSecret: Buffer.alloc(32, 1) })
       .compile();

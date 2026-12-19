@@ -24,6 +24,10 @@ describe('API wiring (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
+    // This suite checks the unconfigured wiring, even if the shell exports Supabase variables
+    // for the real-stack tests (an empty value counts as unset).
+    vi.stubEnv('SUPABASE_URL', '');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', '');
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -40,6 +44,7 @@ describe('API wiring (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+    vi.unstubAllEnvs();
   });
 
   it('serves the readiness probe at the root, outside /api/v1', async () => {

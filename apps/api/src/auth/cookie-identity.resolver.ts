@@ -1,9 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { type Database, findUserByAuthIdentity } from '@resolveai/database';
 import type { Request } from 'express';
 import type { Identity, IdentityResolver } from '../common/identity.js';
 import { DATABASE } from '../database/database.constants.js';
-import { AUTH_PROVIDER, type AuthProvider } from './auth-provider.js';
+import { AUTH_PROVIDER, type AuthProvider, AuthUnavailableError } from './auth-provider.js';
 import { readSessionCookies } from './session-cookies.js';
 
 /**
@@ -13,6 +13,10 @@ import { readSessionCookies } from './session-cookies.js';
  *
  * Null (401) when: no cookie, the token is invalid or expired, the email is not verified (AUTH-1),
  * or there is no ResolveAI user yet. Users are created only by verify-email and sign-in, never here.
+ *
+ * If the provider cannot verify tokens at all (an outage, such as the signing keys being unreachable)
+ * the request is 503, not 401: the caller's session may be fine, and treating it as signed out
+ * would be wrong. Any other failure still propagates and becomes a generic 500.
  */
 @Injectable()
 export class CookieIdentityResolver implements IdentityResolver {
@@ -36,7 +40,13 @@ export class CookieIdentityResolver implements IdentityResolver {
   private async resolveUncached(request: Request): Promise<Identity | null> {
     const { accessToken } = readSessionCookies(request);
     if (!accessToken) return null;
-    const claims = await this.provider.verifyAccessToken(accessToken);
+    let claims;
+    try {
+      claims = await this.provider.verifyAccessToken(accessToken);
+    } catch (error) {
+      if (error instanceof AuthUnavailableError) throw new ServiceUnavailableException('Authentication is not available');
+      throw error;
+    }
     if (!claims?.emailVerified) return null;
     const user = await findUserByAuthIdentity(this.database, claims.authUserId);
     return user ? { userId: user.id, sessionId: claims.sessionId } : null;

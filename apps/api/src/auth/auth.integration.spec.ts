@@ -74,7 +74,9 @@ const csrfFor = (sessionId: string) => createHmac('sha256', CSRF_SECRET).update(
 describe.skipIf(!databaseUrl && !inCi)('auth endpoints (integration, needs DATABASE_URL)', () => {
   let app: INestApplication<App> | undefined;
   let database: Database | undefined;
-  const provider = new InMemoryAuthProvider();
+  // A controllable clock: starts at the real time and moves only when a test advances it.
+  let clockOffsetMs = 0;
+  const provider = new InMemoryAuthProvider({ now: () => new Date(Date.now() + clockOffsetMs) });
   const logger = new CapturingLogger();
   // Every secret value seen in a test, checked against the logs at the end.
   const secrets = new Set<string>([PASSWORD]);
@@ -304,6 +306,59 @@ describe.skipIf(!databaseUrl && !inCi)('auth endpoints (integration, needs DATAB
 
     it('sign-out with an invalid session cookie is treated as no session: 204', async () => {
       await post('sign-out').set('Cookie', `${ACCESS_COOKIE}=garbage`).expect(204);
+    });
+
+    describe('sign-out with an expired access token (the refresh token must stop working too)', () => {
+      const expectCleared = (response: request.Response) => {
+        for (const name of [ACCESS_COOKIE, REFRESH_COOKIE]) {
+          expect(setCookies(response).get(name)?.value).toBe('');
+        }
+      };
+      afterEach(() => {
+        clockOffsetMs = 0;
+      });
+
+      it('redeems the refresh token and ends that session: 204, cookies cleared, no token works afterwards', async () => {
+        await verifiedAccount(OTHER_EMAIL);
+        const session = await signInThroughApi(OTHER_EMAIL);
+        clockOffsetMs = 2 * 60 * 60 * 1000; // past the access token's lifetime
+        await http().get('/api/v1/auth/session').set('Cookie', session.cookie).expect(401);
+
+        // No CSRF token is needed: without a valid access token there is no session to bind one to.
+        expectCleared(await post('sign-out').set('Cookie', session.cookie).expect(204));
+
+        // The refresh token is spent, and so is the session the redeem created.
+        expectCleared(await post('refresh').set('Cookie', session.cookie).expect(401));
+        const other = await signInThroughApi(OTHER_EMAIL);
+        await http().get('/api/v1/auth/session').set('Cookie', other.cookie).expect(200); // other sessions are unaffected
+      });
+
+      it('also works with only the refresh cookie present', async () => {
+        await verifiedAccount(OTHER_EMAIL);
+        const session = await signInThroughApi(OTHER_EMAIL);
+        const cookie = `${REFRESH_COOKIE}=${session.refresh}`;
+        expectCleared(await post('sign-out').set('Cookie', cookie).expect(204));
+        await post('refresh').set('Cookie', cookie).expect(401);
+      });
+
+      it('with both tokens failing it is still 204 and the cookies are cleared', async () => {
+        const cookie = `${ACCESS_COOKIE}=expired-or-garbage; ${REFRESH_COOKIE}=unknown-refresh-token`;
+        expectCleared(await post('sign-out').set('Cookie', cookie).expect(204));
+      });
+
+      it('an already-used refresh token is 204 too', async () => {
+        await verifiedAccount(OTHER_EMAIL);
+        const session = await signInThroughApi(OTHER_EMAIL);
+        await post('refresh').set('Cookie', session.cookie).expect(200); // spends this refresh token
+        expectCleared(await post('sign-out').set('Cookie', `${REFRESH_COOKIE}=${session.refresh}`).expect(204));
+      });
+
+      it('still needs the Origin: 403 without it, and nothing is ended', async () => {
+        await verifiedAccount(OTHER_EMAIL);
+        const session = await signInThroughApi(OTHER_EMAIL);
+        await http().post('/api/v1/auth/sign-out').set('Cookie', `${REFRESH_COOKIE}=${session.refresh}`).expect(403);
+        await post('refresh').set('Cookie', session.cookie).expect(200);
+      });
     });
 
     it('sign-out with no session still needs the Origin: 403 without it', async () => {

@@ -17,6 +17,8 @@ function apiSourceFiles(): string[] {
     );
 }
 
+const AUTH_PROVIDER_FILE = 'src/auth/supabase/supabase-auth.provider.ts';
+
 const files = apiSourceFiles();
 const read = (file: string) => readFileSync(join(apiRoot, file), 'utf8');
 const isTestFile = (file: string) => file.endsWith('.spec.ts') || file.endsWith('-spec.ts');
@@ -49,10 +51,29 @@ describe('identity and auth static checks', () => {
     const providing = (token: string) =>
       productionFiles.filter((file) => new RegExp(`provide:\\s*${token}\\b`).test(read(file)));
     expect(providing('IDENTITY_RESOLVER')).toEqual(['src/auth/auth.module.ts']);
-    expect(providing('AUTH_PROVIDER')).toEqual(['src/auth/auth.module.ts']);
+    expect(providing('AUTH_PROVIDER')).toEqual([AUTH_PROVIDER_FILE]);
     const module = read('src/auth/auth.module.ts');
     expect(module).toMatch(/provide:\s*IDENTITY_RESOLVER,\s*useClass:\s*CookieIdentityResolver\s*\}/);
-    expect(module).toMatch(/provide:\s*AUTH_PROVIDER,\s*useClass:\s*UnconfiguredAuthProvider\s*\}/);
+    // The module only lists the binding; it neither provides AUTH_PROVIDER nor builds it.
+    expect(module).toMatch(/\bsupabaseAuthProvider\b/);
+    expect(module).not.toMatch(/provide:\s*AUTH_PROVIDER\b|useFactory|AUTH_PROVIDER[^;]*useClass|useClass[^;]*AuthProvider/);
+  });
+
+  it('the AUTH_PROVIDER factory chooses only between the Supabase adapter and the unconfigured provider', () => {
+    const factory = read(AUTH_PROVIDER_FILE);
+    const constructed = [...factory.matchAll(/\bnew\s+(\w*Provider)\s*\(/g)].map((match) => match[1]);
+    expect([...new Set(constructed)].sort()).toEqual(['SupabaseAuthProvider', 'UnconfiguredAuthProvider']);
+    expect(factory).not.toMatch(/InMemory|Fake|authProviderContract/);
+    // It reads config only through readSupabaseConfig (SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY).
+    expect(factory).toMatch(/\breadSupabaseConfig\b/);
+    expect(factory).not.toMatch(/process\.env\.|\breadConfig\b|loadEnvFile/);
+  });
+
+  it('readSupabaseConfig is called from exactly one production file besides config.ts: the factory', () => {
+    const callers = productionFiles.filter(
+      (file) => file !== 'src/config.ts' && /\breadSupabaseConfig\b/.test(read(file)),
+    );
+    expect(callers).toEqual([AUTH_PROVIDER_FILE]);
   });
 
   it('the identity and auth wiring reads no environment variables (only auth-config.ts reads config)', () => {

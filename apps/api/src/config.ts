@@ -7,6 +7,15 @@ export interface ApiConfig {
   webOrigin: string;
   /** Key for the CSRF token HMAC: at least 32 random bytes. */
   csrfSecret: Buffer;
+  /** The Supabase Auth project or local stack; undefined means no auth provider is configured. */
+  supabase: SupabaseConfig | undefined;
+}
+
+export interface SupabaseConfig {
+  /** Origin of the project or local stack, written exactly as `supabase status` prints it (the token issuer is derived from it). */
+  url: string;
+  /** The publishable key: sent with every Auth call, never a secret. */
+  publishableKey: string;
 }
 
 /**
@@ -36,7 +45,55 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     databaseUrl: readDatabaseUrl(env.DATABASE_URL),
     webOrigin: readWebOrigin(env.WEB_ORIGIN),
     csrfSecret: readCsrfSecret(env.CSRF_SECRET),
+    supabase: readSupabaseConfig(env),
   };
+}
+
+/**
+ * SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY go together: both unset means no auth provider (auth
+ * endpoints answer 503); one without the other is a mistake, so the API refuses to start. M2-5
+ * needs no secret key, and a secret or service-role key here would bypass RLS if it ever leaked,
+ * so it is rejected (ARCHITECTURE §6.3, §7.6). Messages name the variable, never its value.
+ */
+export function readSupabaseConfig(env: NodeJS.ProcessEnv = process.env): SupabaseConfig | undefined {
+  const rawUrl = env.SUPABASE_URL;
+  const rawKey = env.SUPABASE_PUBLISHABLE_KEY;
+  const urlSet = rawUrl !== undefined && rawUrl !== '';
+  const keySet = rawKey !== undefined && rawKey !== '';
+  if (!urlSet && !keySet) return undefined;
+  if (!urlSet || !keySet) {
+    throw new Error('SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be set together');
+  }
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error('SUPABASE_URL is not a valid URL');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('SUPABASE_URL must start with http:// or https://');
+  }
+  // The token issuer is "<SUPABASE_URL>/auth/v1", compared exactly: no path, no trailing slash.
+  if (url.origin !== rawUrl) {
+    throw new Error('SUPABASE_URL must be an origin only, written exactly as `supabase status` prints it (for example http://127.0.0.1:54321)');
+  }
+  if (isSecretKey(rawKey)) {
+    throw new Error('SUPABASE_PUBLISHABLE_KEY must be the publishable key: a secret or service_role key is never allowed here');
+  }
+  return { url: rawUrl, publishableKey: rawKey };
+}
+
+/** A `sb_secret_` key, or a legacy JWT whose role is service_role (read without verifying: only to refuse it). */
+function isSecretKey(key: string): boolean {
+  if (key.startsWith('sb_secret_')) return true;
+  const parts = key.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const payload: unknown = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'));
+    return typeof payload === 'object' && payload !== null && (payload as { role?: unknown }).role === 'service_role';
+  } catch {
+    return false;
+  }
 }
 
 function readWebOrigin(raw: string | undefined): string {

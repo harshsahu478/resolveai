@@ -117,8 +117,8 @@ export class InMemoryAuthProvider implements AuthProvider {
     const entry = this.accessTokens.get(accessToken);
     if (!entry || this.time() >= entry.expiresAt) return null;
     const session = this.sessions.get(entry.sessionId)!;
-    const account = [...this.accounts.values()].find((candidate) => candidate.authUserId === session.authUserId)!;
-    return { authUserId: session.authUserId, sessionId: entry.sessionId, emailVerified: account.verified };
+    const [email, account] = [...this.accounts.entries()].find(([, candidate]) => candidate.authUserId === session.authUserId)!;
+    return { authUserId: session.authUserId, sessionId: entry.sessionId, emailVerified: account.verified, email };
   }
 
   private issue(sessionId: string): AuthSession {

@@ -8,7 +8,13 @@ import {
 import { type Database, ensureUserForAuthIdentity } from '@resolveai/database';
 import { DATABASE } from '../database/database.constants.js';
 import { AUTH_CONFIG, type AuthConfig } from './auth-config.js';
-import { AUTH_PROVIDER, AuthNotConfiguredError, type AuthProvider, type AuthSession } from './auth-provider.js';
+import {
+  AUTH_PROVIDER,
+  AuthNotConfiguredError,
+  type AuthProvider,
+  type AuthSession,
+  AuthUnavailableError,
+} from './auth-provider.js';
 import { csrfTokenFor } from './csrf.js';
 
 /** One message for every failed sign-in, so the response never reveals which part was wrong. */
@@ -61,6 +67,18 @@ export class AuthService {
     await this.call(() => this.provider.signOut(accessToken));
   }
 
+  /**
+   * Sign-out when the access token is missing or expired (it lives only 1 h, the refresh token
+   * much longer): redeem the refresh token for a fresh access token and end the session that
+   * returns, so the refresh token stops working at the provider too (ARCHITECTURE §6.3). A refresh
+   * token the provider no longer accepts means there is nothing left to end.
+   */
+  async signOutWithRefreshToken(refreshToken: string): Promise<void> {
+    const session = await this.call(() => this.provider.refresh(refreshToken));
+    if (session === 'invalid_token') return;
+    await this.call(() => this.provider.signOut(session.accessToken));
+  }
+
   csrfToken(sessionId: string): string {
     return csrfTokenFor(this.config.csrfSecret, sessionId);
   }
@@ -69,7 +87,7 @@ export class AuthService {
     try {
       return await work();
     } catch (error) {
-      if (error instanceof AuthNotConfiguredError) {
+      if (error instanceof AuthNotConfiguredError || error instanceof AuthUnavailableError) {
         throw new ServiceUnavailableException('Authentication is not available');
       }
       throw error;

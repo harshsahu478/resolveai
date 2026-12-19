@@ -72,15 +72,23 @@ export class AuthController {
     return { csrfToken: this.auth.csrfToken(session.sessionId) };
   }
 
-  /** 204 either way. With a session, CsrfGuard has already required its CSRF token. */
+  /**
+   * 204, and the cookies are cleared in every case. With a valid access token that session ends
+   * (CsrfGuard has already required its CSRF token); otherwise a refresh token is redeemed and the
+   * session it returns is ended, so it cannot be used again. Neither working is still 204.
+   */
   @Post('sign-out')
   @HttpCode(204)
   @Csrf('session-if-present')
   async signOut(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<void> {
-    const identity = await this.identity.resolve(request);
-    const { accessToken } = readSessionCookies(request);
-    if (identity && accessToken) await this.auth.signOut(accessToken);
-    clearSessionCookies(response);
+    try {
+      const identity = await this.identity.resolve(request);
+      const { accessToken, refreshToken } = readSessionCookies(request);
+      if (identity && accessToken) await this.auth.signOut(accessToken);
+      else if (refreshToken) await this.auth.signOutWithRefreshToken(refreshToken);
+    } finally {
+      clearSessionCookies(response);
+    }
   }
 
   @Get('session')
