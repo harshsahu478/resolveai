@@ -4,7 +4,7 @@
 //
 // Every test signs in a fresh random user, so "exactly these memberships" stays exact on reruns,
 // even though created organizations persist in resolveai_dev (resolveai_app has no DELETE).
-// Fixtures U/V/W are never changed.
+// Fixtures U/V/W/X/Y are never changed.
 //
 // DATABASE_URL (as resolveai_app) comes from the environment or apps/api/.env. Locally the suite
 // skips without it; in CI (CI=true) a missing URL fails instead.
@@ -13,7 +13,15 @@ import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { createDatabase, type Database } from '@resolveai/database';
-import { ensureTenancyFixtures, ORG_A, ORG_A_SLUG, ORG_B, ORG_B_SLUG } from '@resolveai/database/testing';
+import {
+  ensureTenancyFixtures,
+  ORG_A,
+  ORG_A_SLUG,
+  ORG_B,
+  ORG_B_SLUG,
+  USER_X_AUTH_ID,
+  USER_Y_AUTH_ID,
+} from '@resolveai/database/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../app-setup.js';
@@ -186,6 +194,22 @@ describe.skipIf(!databaseUrl && !inCi)('organizations API (integration, needs DA
         { organization: { id: ORG_A, name: 'Isolation test A', slug: ORG_A_SLUG }, role: 'admin', kind: 'staff' },
         { organization: { id: ORG_B, name: 'Isolation test B', slug: ORG_B_SLUG }, role: 'customer', kind: 'customer' },
       ]);
+    });
+
+    it('a customer of two organizations (X, CUS-2) sees both, as customer, sorted by name', async () => {
+      const x = await signIn('m2-6-fixture-x@example.test', USER_X_AUTH_ID);
+      await chooser(x).expect(200, [
+        { organization: { id: ORG_A, name: 'Isolation test A', slug: ORG_A_SLUG }, role: 'customer', kind: 'customer' },
+        { organization: { id: ORG_B, name: 'Isolation test B', slug: ORG_B_SLUG }, role: 'customer', kind: 'customer' },
+      ]);
+    });
+
+    it('a deactivated membership is not listed (Y: active in A, deactivated in B, TEN-10)', async () => {
+      const y = await signIn('m2-6-fixture-y@example.test', USER_Y_AUTH_ID);
+      const response = await chooser(y).expect(200, [
+        { organization: { id: ORG_A, name: 'Isolation test A', slug: ORG_A_SLUG }, role: 'customer', kind: 'customer' },
+      ]);
+      expect(response.text).not.toContain(ORG_B);
     });
 
     it('a user with no memberships gets an empty list', async () => {

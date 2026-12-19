@@ -189,6 +189,48 @@ describe.skipIf(!databaseUrl && !inCi)('portal registration API (integration, ne
     });
   });
 
+  describe('one session, two portals (M2-6, CUS-2, INV-7)', () => {
+    it('a customer of two organizations reaches each portal with the same cookies, and nothing else', async () => {
+      const { organization: first } = await freshOrganization('Org One');
+      const { organization: second } = await freshOrganization('Org Two');
+      const { organization: other } = await freshOrganization('Org Three');
+      const customer = await freshUser();
+      await register(customer, first.slug).expect(201);
+      await register(customer, second.slug).expect(201);
+
+      // The same cookies and CSRF token work on both portals, in any order; each answers for its own
+      // organization only, and the session is not tied to either.
+      const contextOf = (organization: Organization) =>
+        http().get(`/api/v1/portal/${organization.slug}/context`).set('Cookie', customer.cookie);
+      for (const [organization, absent] of [
+        [first, second],
+        [second, first],
+        [first, second],
+      ] as const) {
+        const response = await contextOf(organization).expect(200);
+        expect(response.body).toEqual({
+          organization: { id: organization.id, name: organization.name, slug: organization.slug },
+          role: 'customer',
+        });
+        expect(response.text).not.toContain(absent.id);
+        expect(response.text).not.toContain(absent.name);
+      }
+
+      // Customer in both: never staff in either; an unrelated organization stays 404.
+      for (const organization of [first, second]) {
+        await http().get(`/api/v1/app/${organization.slug}/context`).set('Cookie', customer.cookie).expect(403);
+      }
+      for (const path of [`/portal/${other.slug}/context`, `/app/${other.slug}/context`]) {
+        const response = await http().get(`/api/v1${path}`).set('Cookie', customer.cookie).expect(404);
+        expect(response.body).toEqual(NOT_FOUND);
+        expect(response.text).not.toContain('Org Three');
+      }
+
+      const ids = ((await chooser(customer)).body as { organization: { id: string } }[]).map((entry) => entry.organization.id);
+      expect(ids.toSorted((a, b) => a.localeCompare(b))).toEqual([first.id, second.id].toSorted((a, b) => a.localeCompare(b)));
+    });
+  });
+
   describe('members who cannot register', () => {
     it('an active staff member is 409, and stays Admin', async () => {
       const { organization, admin } = await freshOrganization();
