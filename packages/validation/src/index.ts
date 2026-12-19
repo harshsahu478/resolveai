@@ -16,3 +16,21 @@ export {
   organizationSlugSchema,
   RESERVED_ORGANIZATION_SLUGS,
 } from './organization.js';
+export {
+  type CreateTicketMessageRequest,
+  createTicketMessageRequestSchema,
+  type CreateTicketRequest,
+  createTicketRequestSchema,
+  type ListTicketsQuery,
+  listTicketsQuerySchema,
+  TICKET_BODY_MAX_LENGTH,
+  TICKET_CATEGORY_MAX_LENGTH,
+  TICKET_PAGE_SIZE_MAX,
+  TICKET_STATUS_VALUES,
+  TICKET_SUBJECT_MAX_LENGTH,
+  ticketBodySchema,
+  ticketCategorySchema,
+  ticketIdSchema,
+  ticketSubjectSchema,
+  type TicketStatusValue,
+} from './ticket.js';
