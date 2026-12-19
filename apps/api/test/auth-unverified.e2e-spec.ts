@@ -159,6 +159,8 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
       ['GET a portal route', `/api/v1/portal/${ORG_SLUG}/context`],
       ['GET the ticket list', `/api/v1/portal/${ORG_SLUG}/tickets`],
       ['GET a ticket', `/api/v1/portal/${ORG_SLUG}/tickets/${TICKET_ID}`],
+      ['GET the staff ticket list', `/api/v1/app/${ORG_SLUG}/tickets?queue=all`],
+      ['GET a staff ticket', `/api/v1/app/${ORG_SLUG}/tickets/${TICKET_ID}`],
     ])('%s is 401', async (_route, path) => {
       await http().get(path).set('Cookie', await withCookie(overrides)).expect(401);
       expect(databaseUses).toBe(0);
@@ -221,6 +223,14 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
       expect(databaseUses).toBeGreaterThanOrEqual(1);
       databaseUses = 0;
       await replyToTicket(await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+    });
+
+    it('GET the staff ticket list and detail look the user up, find none, and are 401', async () => {
+      await http().get(`/api/v1/app/${ORG_SLUG}/tickets?queue=all`).set('Cookie', await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+      databaseUses = 0;
+      await http().get(`/api/v1/app/${ORG_SLUG}/tickets/${TICKET_ID}`).set('Cookie', await withCookie({})).expect(401);
       expect(databaseUses).toBeGreaterThanOrEqual(1);
     });
 

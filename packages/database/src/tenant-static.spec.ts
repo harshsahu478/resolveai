@@ -104,6 +104,13 @@ describe('tenant context static checks', () => {
     expect(users.filter((file) => !allowed.has(file) && !file.endsWith('.spec.ts'))).toEqual([]);
   });
 
+  it('addMemberForTest is used only by its own file and by test files', () => {
+    const users = files.filter((file) => read(file).includes('addMemberForTest'));
+    expect(users).toContain('packages/database/src/testing/fixtures.ts');
+    const allowed = (file: string) => file === 'packages/database/src/testing/fixtures.ts' || file === thisFile || file.endsWith('.spec.ts');
+    expect(users.filter((file) => !allowed(file))).toEqual([]);
+  });
+
   it('@resolveai/database/testing is imported only by test files', () => {
     const users = files
       .filter((file) => file !== thisFile)
