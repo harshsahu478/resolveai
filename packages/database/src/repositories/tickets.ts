@@ -159,6 +159,45 @@ export async function getTicketForRequester(
   return row;
 }
 
+// --- Assignment targets (INV-2) -------------------------------------------------------------
+
+/** A membership as the assignment rules need it; see `getMembershipForAssignment`. */
+export interface AssignmentCandidate {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly role: (typeof memberships.$inferSelect)['role'];
+  readonly status: (typeof memberships.$inferSelect)['status'];
+}
+
+/**
+ * Loads a membership that may become a ticket's assignee, for the domain's INV-2 check (an active
+ * staff member of the ticket's own organization). A membership of another organization, an unknown
+ * ID and a malformed ID are all `undefined`: the caller can't tell them apart.
+ *
+ * The row is locked `FOR SHARE` until the transaction ends, so a deactivation running at the same
+ * time (TEN-10) waits for the assignment and then sees the ticket, instead of both going through.
+ * Lock order matters: callers lock this membership BEFORE the ticket row (`getTicketForUpdate`),
+ * the same order a deactivation uses (membership first, then its tickets), so they can't deadlock.
+ */
+export async function getMembershipForAssignment(
+  tx: TenantTransaction,
+  membershipId: string,
+): Promise<AssignmentCandidate | undefined> {
+  if (!isUuid(membershipId)) return undefined;
+  const [row] = await tx
+    .select({
+      id: memberships.id,
+      organizationId: memberships.organizationId,
+      role: memberships.role,
+      status: memberships.status,
+    })
+    .from(memberships)
+    .where(and(eq(memberships.id, membershipId), eq(memberships.organizationId, contextOrganization)))
+    .limit(1)
+    .for('share');
+  return row;
+}
+
 // --- Lists ----------------------------------------------------------------------------------
 
 export type TicketQueue = 'mine' | 'unassigned' | 'escalated' | 'all';

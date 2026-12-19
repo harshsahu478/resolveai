@@ -138,6 +138,16 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
   const replyToTicket = (cookie: string, origin: string | null = WEB_ORIGIN) =>
     ticketPost(`/api/v1/portal/${ORG_SLUG}/tickets/${TICKET_ID}/messages`, { body: 'Nope' }, cookie, origin);
 
+  // The staff ticket commands (M3-5a): four POST routes, one with a body.
+  const staffCommand = (name: 'claim' | 'assign' | 'unassign' | 'resolve', cookie: string, origin: string | null = WEB_ORIGIN) =>
+    ticketPost(
+      `/api/v1/app/${ORG_SLUG}/tickets/${TICKET_ID}/${name}`,
+      name === 'assign' ? { assigneeId: '6f1c2a9e-5555-4000-8000-000000000006' } : {},
+      cookie,
+      origin,
+    );
+  const STAFF_COMMANDS = ['claim', 'assign', 'unassign', 'resolve'] as const;
+
   describe.each([
     ['is_anonymous is true, even with user_metadata claiming a verified email', { is_anonymous: true, user_metadata: { email_verified: true } }],
     ['is_anonymous is missing', { is_anonymous: undefined }],
@@ -169,6 +179,19 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
     it('cannot create a ticket or reply to one: 401, and the database is never reached', async () => {
       await createTicket(await withCookie(overrides)).expect(401);
       await replyToTicket(await withCookie(overrides)).expect(401);
+      expect(databaseUses).toBe(0);
+    });
+
+    it.each(STAFF_COMMANDS)('cannot %s a ticket as staff: 401, and the database is never reached', async (name) => {
+      await staffCommand(name, await withCookie(overrides)).expect(401);
+      expect(databaseUses).toBe(0);
+    });
+
+    it.each(STAFF_COMMANDS)('a wrong or missing Origin on the staff %s route is still 403, decided before the token is looked at', async (name) => {
+      const cookie = await withCookie(overrides);
+      for (const origin of ['http://evil.localhost:5173', null]) {
+        await staffCommand(name, cookie, origin).expect(403);
+      }
       expect(databaseUses).toBe(0);
     });
 
@@ -231,6 +254,11 @@ describe('an account whose token is not verified (AUTH-1, e2e)', () => {
       expect(databaseUses).toBeGreaterThanOrEqual(1);
       databaseUses = 0;
       await http().get(`/api/v1/app/${ORG_SLUG}/tickets/${TICKET_ID}`).set('Cookie', await withCookie({})).expect(401);
+      expect(databaseUses).toBeGreaterThanOrEqual(1);
+    });
+
+    it.each(STAFF_COMMANDS)('the staff %s route looks the user up, finds none, and is 401', async (name) => {
+      await staffCommand(name, await withCookie({})).expect(401);
       expect(databaseUses).toBeGreaterThanOrEqual(1);
     });
 

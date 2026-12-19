@@ -52,6 +52,11 @@ export interface StaffTicketDetail {
   readonly messages: StaffTicketMessage[];
 }
 
+/** What a ticket command (claim, assign, unassign, resolve) answers: the ticket as it is now. */
+export interface StaffTicketCommandResult {
+  readonly ticket: StaffTicketDetailTicket;
+}
+
 export interface StaffTicketPage {
   readonly items: StaffTicketSummary[];
   readonly nextCursor: string | null;

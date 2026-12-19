@@ -17,6 +17,8 @@ export {
   RESERVED_ORGANIZATION_SLUGS,
 } from './organization.js';
 export {
+  type AssignTicketRequest,
+  assignTicketRequestSchema,
   type CreateTicketMessageRequest,
   createTicketMessageRequestSchema,
   type CreateTicketRequest,
