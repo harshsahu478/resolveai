@@ -29,9 +29,10 @@ import {
   type Rejection,
   type TicketState,
 } from '@resolveai/domain';
+import type { StaffTicketCommandResult } from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
 import type { RequestTenant } from '../tenancy/request-tenant.js';
-import { personIdsOf, type StaffTicketCommandResult, toStaffTicketDetailTicket } from './staff-ticket-views.js';
+import { personIdsOf, toStaffTicketDetailTicket } from './staff-ticket-views.js';
 
 /** The four routes of M3-5a, named as in the URL. */
 export type StaffTicketCommandName = 'claim' | 'assign' | 'unassign' | 'resolve';

@@ -13,12 +13,10 @@ import {
   withOrganizationContext,
 } from '@resolveai/database';
 import { can } from '@resolveai/domain';
-import type { StaffListTicketsQuery } from '@resolveai/validation';
+import type { StaffListTicketsQuery, StaffTicketDetail, StaffTicketPage } from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
 import type { RequestTenant } from '../tenancy/request-tenant.js';
 import {
-  type StaffTicketDetail,
-  type StaffTicketPage,
   personIdsOf,
   toStaffTicketDetailTicket,
   toStaffTicketMessage,

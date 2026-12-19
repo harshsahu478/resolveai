@@ -1,9 +1,13 @@
 import { Body, Controller, HttpCode, NotFoundException, Param, Post, Req } from '@nestjs/common';
-import { type AssignTicketRequest, assignTicketRequestSchema, ticketIdSchema } from '@resolveai/validation';
+import {
+  type AssignTicketRequest,
+  assignTicketRequestSchema,
+  type StaffTicketCommandResult,
+  ticketIdSchema,
+} from '@resolveai/validation';
 import type { Request } from 'express';
 import { TenantRoute } from '../tenancy/org-membership.guard.js';
 import { CurrentTenant, type RequestTenant } from '../tenancy/request-tenant.js';
-import type { StaffTicketCommandResult } from './staff-ticket-views.js';
 import { StaffTicketCommandsService } from './staff-ticket-commands.service.js';
 
 /**

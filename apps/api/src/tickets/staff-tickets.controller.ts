@@ -1,8 +1,13 @@
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
-import { type StaffListTicketsQuery, staffListTicketsQuerySchema, ticketIdSchema } from '@resolveai/validation';
+import {
+  type StaffListTicketsQuery,
+  staffListTicketsQuerySchema,
+  type StaffTicketDetail,
+  type StaffTicketPage,
+  ticketIdSchema,
+} from '@resolveai/validation';
 import { TenantRoute } from '../tenancy/org-membership.guard.js';
 import { CurrentTenant, type RequestTenant } from '../tenancy/request-tenant.js';
-import type { StaffTicketDetail, StaffTicketPage } from './staff-ticket-views.js';
 import { StaffTicketsService } from './staff-tickets.service.js';
 
 /**

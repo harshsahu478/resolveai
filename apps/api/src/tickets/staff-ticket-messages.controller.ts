@@ -4,13 +4,13 @@ import {
   staffNoteRequestSchema,
   type StaffReplyRequest,
   staffReplyRequestSchema,
+  type StaffTicketMessageResult,
   ticketIdSchema,
 } from '@resolveai/validation';
 import type { Request } from 'express';
 import { TenantRoute } from '../tenancy/org-membership.guard.js';
 import { CurrentTenant, type RequestTenant } from '../tenancy/request-tenant.js';
 import { StaffTicketMessagesService } from './staff-ticket-messages.service.js';
-import type { StaffTicketMessageResult } from './staff-ticket-views.js';
 
 /**
  * /api/v1/app/:orgSlug/tickets/:ticketId/{replies,notes} (M3-5b; PRD §3.3, TKT-2, INV-4, L3).

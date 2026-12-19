@@ -3,29 +3,11 @@ import {
   createOrganizationWithAdmin,
   type Database,
   listActiveMembershipsForUser,
-  type MembershipRole,
   withUserContext,
 } from '@resolveai/database';
+import type { CreatedOrganizationResponse, MembershipEntry } from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
 import { isStaffRole } from '../tenancy/roles.js';
-
-export interface OrganizationSummary {
-  readonly id: string;
-  readonly name: string;
-  readonly slug: string;
-}
-
-export interface CreatedOrganizationResponse {
-  readonly organization: OrganizationSummary;
-  readonly role: 'admin';
-}
-
-/** One chooser entry. `kind` tells the web app whether to link to /app or /portal. */
-export interface MembershipEntry {
-  readonly organization: OrganizationSummary;
-  readonly role: MembershipRole;
-  readonly kind: 'staff' | 'customer';
-}
 
 @Injectable()
 export class OrganizationsService {

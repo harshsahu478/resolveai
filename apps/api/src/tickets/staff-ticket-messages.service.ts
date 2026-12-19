@@ -12,13 +12,12 @@ import {
   withOrganizationContext,
 } from '@resolveai/database';
 import { applyCommand, can, type MemberActor, type Rejection } from '@resolveai/domain';
-import type { StaffNoteRequest, StaffReplyRequest } from '@resolveai/validation';
+import type { StaffNoteRequest, StaffReplyRequest, StaffTicketMessageResult } from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
 import type { RequestTenant } from '../tenancy/request-tenant.js';
 import { toTicketState } from './staff-ticket-commands.service.js';
 import {
   personIdsOf,
-  type StaffTicketMessageResult,
   toPostedStaffMessage,
   toStaffTicketDetailTicket,
 } from './staff-ticket-views.js';
