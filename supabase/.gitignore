@@ -1,0 +1,11 @@
+# Private JWT signing key for the local stack (ARCHITECTURE §15.4: never commit secrets)
+signing_keys.json
+
+# Supabase
+.branches
+.temp
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local
