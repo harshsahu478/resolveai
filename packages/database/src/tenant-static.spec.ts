@@ -111,6 +111,23 @@ describe('tenant context static checks', () => {
     expect(users.filter((file) => !allowed(file))).toEqual([]);
   });
 
+  it('memberships.email is read and written only by allowlisted repository files (M3-5a-2, DATA-2)', () => {
+    const withoutComments = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const column = /\bmemberships\.email\b|\bemail:\s*memberships\b/;
+    const readers = files.filter((file) => !file.endsWith('.spec.ts') && column.test(withoutComments(file)));
+    expect(readers).toEqual(['packages/database/src/repositories/membership-email.ts']);
+    // The normalizer is the only way a value reaches the column: the two creation paths and the helper.
+    const writers = files.filter(
+      (file) => !file.endsWith('.spec.ts') && /\bnormalizeMembershipEmail\b/.test(withoutComments(file)),
+    );
+    expect(writers.sort()).toEqual([
+      'packages/database/src/index.ts',
+      'packages/database/src/repositories/membership-email.ts',
+      'packages/database/src/repositories/organizations.ts',
+      'packages/database/src/repositories/portal.ts',
+    ]);
+  });
+
   it('@resolveai/database/testing is imported only by test files', () => {
     const users = files
       .filter((file) => file !== thisFile)
