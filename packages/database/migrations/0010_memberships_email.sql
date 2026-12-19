@@ -1,0 +1,2 @@
+ALTER TABLE "resolveai"."memberships" ADD COLUMN "email" text;--> statement-breakpoint
+ALTER TABLE "resolveai"."memberships" ADD CONSTRAINT "memberships_email_format" CHECK ("resolveai"."memberships"."email" is null or ("resolveai"."memberships"."email" = lower(btrim("resolveai"."memberships"."email")) and char_length("resolveai"."memberships"."email") between 3 and 254 and "resolveai"."memberships"."email" ~ '^[^@\s]+@[^@\s]+$'));

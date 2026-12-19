@@ -71,6 +71,13 @@
       "when": 1797684363091,
       "tag": "0009_tickets_grants_and_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797692799254,
+      "tag": "0010_memberships_email",
+      "breakpoints": true
     }
   ]
 }
