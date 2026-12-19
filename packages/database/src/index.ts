@@ -15,6 +15,36 @@ export {
   type RegisterCustomerInput,
 } from './repositories/portal.js';
 export { type ActiveMembershipBySlug, findActiveMembershipBySlug } from './repositories/tenancy.js';
+export {
+  type AddTicketMessageInput,
+  addTicketMessage,
+  type AuditContext,
+  createTicket,
+  type CreateTicketInput,
+  DEFAULT_PAGE_SIZE,
+  getTicketById,
+  getTicketForRequester,
+  getTicketForUpdate,
+  InvalidTicketCursorError,
+  listMessagesForStaff,
+  listPublicMessages,
+  listTicketsForRequester,
+  listTicketsForStaff,
+  MAX_PAGE_SIZE,
+  type MessageVisibility,
+  type RequesterTicketQuery,
+  saveTicketChange,
+  type SaveTicketChangeResult,
+  type StaffTicketQuery,
+  type TicketChange,
+  type TicketMessageRecord,
+  type TicketPage,
+  type TicketQueue,
+  type TicketRecord,
+  type TicketStatus,
+  type UnassignOutcome,
+  unassignTicketsOfDeactivatedMember,
+} from './repositories/tickets.js';
 export { ensureUserForAuthIdentity, findUserByAuthIdentity } from './repositories/users.js';
 export {
   type ActiveMembership,
