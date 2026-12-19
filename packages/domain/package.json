@@ -1,0 +1,32 @@
+{
+  "name": "@resolveai/domain",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Pure ticket lifecycle, permission and invariant rules (ARCHITECTURE §4.1). No I/O, no framework, no third-party runtime dependency.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prepare": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "oxlint --type-aware src/"
+  },
+  "devDependencies": {
+    "@resolveai/config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "oxlint": "^1.58.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.2"
+  }
+}
