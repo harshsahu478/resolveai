@@ -329,6 +329,9 @@ importers:
       '@resolveai/config':
         specifier: workspace:*
         version: link:../config
+      '@resolveai/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
