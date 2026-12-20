@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { createFakeApi, json, signedIn, signedOut } from '../test/fake-api.ts'
+import { createFakeApi, inOrganization, json, signedIn, signedOut } from '../test/fake-api.ts'
 import { renderApp } from '../test/render-app.tsx'
 import { targetFrom } from './target.ts'
 
@@ -36,7 +36,7 @@ describe('the route guard', () => {
   })
 
   it('goes to the remembered page after sign-in', async () => {
-    const fake = signedOut(createFakeApi()).on('POST /auth/sign-in', () => json(200, { user: { id: 'user-1' }, csrfToken: 'csrf-1' }))
+    const fake = inOrganization(signedOut(createFakeApi()), 'staff', 'acme').on('POST /auth/sign-in', () => json(200, { user: { id: 'user-1' }, csrfToken: 'csrf-1' }))
     const { user, router } = renderApp('/app/acme', fake)
     await user.type(await screen.findByLabelText('Email'), 'ana@example.com')
     await user.type(screen.getByLabelText('Password'), 'correct horse')

@@ -1,13 +1,13 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { createFakeApi, json, signedIn } from '../test/fake-api.ts'
+import { createFakeApi, inOrganization, json, signedIn } from '../test/fake-api.ts'
 import { renderApp } from '../test/render-app.tsx'
 
 const NO_CONTENT = () => new Response(null, { status: 204 })
 
 describe('signing out', () => {
   it('ends the session: the CSRF token is sent, the user lands on /, signed out, and cached answers are gone', async () => {
-    const fake = signedIn(createFakeApi(), 'user-1', 'csrf-1').on('POST /auth/sign-out', NO_CONTENT)
+    const fake = inOrganization(signedIn(createFakeApi(), 'user-1', 'csrf-1'), 'staff', 'acme').on('POST /auth/sign-out', NO_CONTENT)
     const { user, router, queryClient } = renderApp('/app/acme', fake)
     await screen.findByRole('heading', { name: 'Staff workspace' })
     // Something another user must never see: an answer cached while signed in.
@@ -22,7 +22,7 @@ describe('signing out', () => {
   })
 
   it('leaves the page without remembering it, so the next sign-in does not return to the old session', async () => {
-    const fake = signedIn(createFakeApi()).on('POST /auth/sign-out', NO_CONTENT)
+    const fake = inOrganization(signedIn(createFakeApi()), 'staff', 'acme').on('POST /auth/sign-out', NO_CONTENT)
     const { user, router } = renderApp('/app/acme', fake)
     await user.click(await screen.findByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
@@ -33,7 +33,7 @@ describe('signing out', () => {
     ['an outage (503)', () => json(503, { statusCode: 503, message: 'Authentication is not available' })],
     ['a network failure', () => Promise.reject(new TypeError('Failed to fetch'))],
   ])('%s: says so and stays signed in, because the provider session may still be alive', async (_name, failure) => {
-    const fake = signedIn(createFakeApi()).on('POST /auth/sign-out', failure, NO_CONTENT)
+    const fake = inOrganization(signedIn(createFakeApi()), 'staff', 'acme').on('POST /auth/sign-out', failure, NO_CONTENT)
     const { user, router } = renderApp('/app/acme', fake)
     await user.click(await screen.findByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/Could not (sign out|reach the server)/)
@@ -62,7 +62,7 @@ describe('signing out', () => {
 
 describe('a session that ends while the app is open', () => {
   it('sends the user to sign-in when the API refuses the session and the refresh', async () => {
-    const fake = signedIn(createFakeApi())
+    const fake = inOrganization(signedIn(createFakeApi()), 'staff', 'acme')
       .on('GET /app/acme/tickets', () => json(401, {}))
       .on('POST /auth/refresh', () => json(401, {}))
     const { router, api, queryClient } = renderApp('/app/acme', fake)
