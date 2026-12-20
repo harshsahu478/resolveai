@@ -4,6 +4,7 @@ import { FormAlert } from '../auth/form-fields.tsx'
 import { useSession, useSignOut } from '../auth/session.ts'
 import { OrganizationChooser } from '../organizations/organization-chooser.tsx'
 import { useTenant } from '../organizations/organizations.ts'
+import { TicketQueue } from '../tickets/ticket-queue.tsx'
 
 // The router shell (FE-2) with the sign-in state (FE-3). The workspace and portal pages are still
 // placeholders: the organization chooser, the staff queue and ticket detail, and the portal replace
@@ -77,6 +78,7 @@ export function StaffWorkspacePage() {
       <p className="mt-2 text-slate-600">
         {organization.name} <span className="font-mono">{organization.slug}</span> · {role}
       </p>
+      <TicketQueue slug={organization.slug} role={role} />
     </section>
   )
 }
