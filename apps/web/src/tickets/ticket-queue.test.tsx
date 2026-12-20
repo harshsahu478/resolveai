@@ -113,14 +113,18 @@ describe('the staff queue: rows', () => {
     expect(screen.getByRole('button', { name: 'Claim RAI-1' })).toBeInTheDocument()
   })
 
-  it('opens the placeholder detail page with the reference and makes no API call for it', async () => {
-    const fake = withList(setup(), page([ticket(5)]))
-    const { user, router } = renderApp('/app/acme', fake)
+  it('opens the ticket page from a row, and its Back link returns to the same tab, status and search', async () => {
+    const id = ticket(5).id
+    const fake = withList(setup(), page([ticket(5)])).on(`GET /app/acme/tickets/${id}`, () =>
+      json(200, { ticket: { ...ticket(5), firstResponseAt: null, resolvedAt: null }, messages: [] }),
+    )
+    const { user, router } = renderApp('/app/acme?queue=all&status=open&q=sub', fake)
     await user.click(await screen.findByRole('link', { name: 'RAI-5' }))
-    expect(await screen.findByRole('heading', { name: 'RAI-5' })).toBeInTheDocument()
-    expect(screen.getByText('The ticket view is coming next.')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/app/acme/tickets/00000000-0000-4000-8000-000000000005')
-    expect(fake.calls.filter((call) => call.key.includes('/tickets/')).length).toBe(0)
+    expect(await screen.findByRole('heading', { level: 1, name: /RAI-5/ })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/app/acme/tickets/${id}`)
+    await user.click(screen.getByRole('link', { name: 'Back to the queue' }))
+    await screen.findByRole('tablist', { name: 'Ticket queues' })
+    expect(router.state.location.pathname + router.state.location.search).toBe('/app/acme?queue=all&status=open&q=sub')
   })
 })
 

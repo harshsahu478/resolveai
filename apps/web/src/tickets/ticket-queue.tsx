@@ -236,6 +236,7 @@ export function TicketQueue({ slug, role }: { slug: string; role: string }) {
               <TicketRow
                 key={ticket.id}
                 slug={slug}
+                queueSearch={`?${filtersToParams(filters).toString()}`}
                 ticket={ticket}
                 claiming={claimingId === ticket.id}
                 onClaim={(row) => void onClaim(row)}
