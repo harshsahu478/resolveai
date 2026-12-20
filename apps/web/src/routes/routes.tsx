@@ -5,6 +5,8 @@ import { SignUpPage } from '../auth/sign-up-page.tsx'
 import { VerifyEmailPage } from '../auth/verify-email-page.tsx'
 import { CreateOrganizationPage } from '../organizations/create-organization-page.tsx'
 import { JoinOrganizationPage } from '../organizations/join-organization-page.tsx'
+import { NewTicketPage } from '../portal/new-ticket-page.tsx'
+import { PortalTicketPage } from '../portal/portal-ticket-page.tsx'
 import { TicketDetailPage } from '../tickets/ticket-detail-page.tsx'
 import { RequireMembership } from '../organizations/require-membership.tsx'
 import { HomePage, NotFoundPage, PortalPage, RootLayout, StaffWorkspacePage } from './pages.tsx'
@@ -46,7 +48,11 @@ export const routes: RouteObject[] = [
           {
             path: 'portal/:orgSlug',
             element: <RequireMembership kind="customer" />,
-            children: [{ index: true, element: <PortalPage /> }],
+            children: [
+              { index: true, element: <PortalPage /> },
+              { path: 'tickets/new', element: <NewTicketPage /> },
+              { path: 'tickets/:ticketId', element: <PortalTicketPage /> },
+            ],
           },
         ],
       },

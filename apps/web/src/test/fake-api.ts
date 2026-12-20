@@ -71,6 +71,8 @@ export function inOrganization(
   const role = options.role ?? (kind === 'staff' ? 'admin' : 'customer')
   // A staff member's queue is empty unless a test says otherwise.
   if (kind === 'staff') fake.on(`GET /app/${slug}/tickets`, () => json(200, { items: [], nextCursor: null }))
+  // A customer's request list is empty unless a test says otherwise.
+  if (kind === 'customer') fake.on(`GET /portal/${slug}/tickets`, () => json(200, { items: [], nextCursor: null }))
   return fake.on(`GET /${area}/${slug}/context`, () =>
     json(200, { organization: { id: `org-${slug}`, name: options.name ?? 'Acme Support', slug }, role }),
   )
