@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { createFakeApi, inOrganization, json, signedIn, type FakeApi } from '../test/fake-api.ts'
 import { renderApp } from '../test/render-app.tsx'
@@ -178,7 +178,7 @@ describe('the staff queue: tabs, filters and search', () => {
     expect(fake.callsTo(LIST).some((call) => (query(call).get('q') ?? '').trim() === '' && query(call).has('q'))).toBe(false)
   })
 
-  it('follows the URL when it changes by itself (Back, a pasted link) and does not write it back', async () => {
+  it('follows the URL when a different URL is pushed (a pasted link) and does not write it back', async () => {
     const fake = withList(setup(), page([]))
     const { user, router } = renderApp('/app/acme', fake)
     await user.type(await screen.findByLabelText('Search subjects'), 'refund')
@@ -343,5 +343,196 @@ describe('the staff queue: organizations', () => {
     await screen.findByText('Subject 1')
     await router.navigate('/')
     await waitFor(() => expect(queryClient.getQueryCache().findAll({ queryKey: ['org', 'acme'] })).toHaveLength(0))
+  })
+})
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const searchBox = () => screen.getByLabelText('Search subjects')
+const qOf = (router: { state: { location: { search: string } } }) => new URLSearchParams(router.state.location.search).get('q')
+
+describe('the staff queue: history', () => {
+  it('shows ?q=Refund in the box on a direct load, sends it, and writes nothing', async () => {
+    const fake = withList(setup(), page([]))
+    const { router } = renderApp('/app/acme?queue=all&q=Refund', fake)
+    expect(await screen.findByLabelText('Search subjects')).toHaveValue('Refund')
+    await waitFor(() => expect(fake.callsTo(LIST).length).toBeGreaterThan(0))
+    expect(query(fake.callsTo(LIST)[0]!).get('q')).toBe('Refund')
+    await sleep(450)
+    expect(router.state.historyAction).toBe('POP')
+    expect(router.state.location.search).toBe('?queue=all&q=Refund')
+    expect(fake.calls.every((call) => call.key.startsWith('GET '))).toBe(true)
+  })
+
+  it('adds one entry when a search begins, so Back removes it (box empties, still on the queue) and Forward brings it back', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    expect(router.state.historyAction).toBe('PUSH')
+
+    await router.navigate(-1)
+    await waitFor(() => expect(searchBox()).toHaveValue(''))
+    expect(router.state.location.pathname).toBe('/app/acme')
+    expect(router.state.location.search).toBe('')
+    await sleep(450)
+    expect(router.state.location.search).toBe('') // the box did not write the old text back
+
+    await router.navigate(1)
+    await waitFor(() => expect(searchBox()).toHaveValue('Refund'))
+    expect(qOf(router)).toBe('Refund')
+  })
+
+  it('replaces the entry while a search is refined, so one Back removes the whole search', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    await user.type(searchBox(), ' not')
+    await waitFor(() => expect(qOf(router)).toBe('Refund not'))
+    expect(router.state.historyAction).toBe('REPLACE')
+
+    await router.navigate(-1)
+    await waitFor(() => expect(searchBox()).toHaveValue(''))
+    expect(router.state.historyAction).toBe('POP')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('replaces the entry when a search is cleared, so Back does not bring the old search back', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    await user.clear(searchBox())
+    await waitFor(() => expect(qOf(router)).toBeNull())
+    expect(router.state.historyAction).toBe('REPLACE')
+
+    await router.navigate(-1)
+    await waitFor(() => expect(router.state.historyAction).toBe('POP'))
+    await sleep(450)
+    expect(searchBox()).toHaveValue('')
+    expect(qOf(router)).toBeNull()
+  })
+
+  it('adds an entry for a tab change, and Back and Forward move between the tabs', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.click(await screen.findByRole('tab', { name: 'Escalated' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?queue=escalated'))
+    expect(router.state.historyAction).toBe('PUSH')
+
+    await router.navigate(-1)
+    expect(await screen.findByRole('tab', { selected: true, name: 'Unassigned' })).toBeInTheDocument()
+    await router.navigate(1)
+    expect(await screen.findByRole('tab', { selected: true, name: 'Escalated' })).toBeInTheDocument()
+  })
+
+  it('adds one entry per arrow-key tab change', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.click(await screen.findByRole('tab', { name: 'Escalated' }))
+    await user.keyboard('{ArrowRight}')
+    await waitFor(() => expect(router.state.location.search).toBe('?queue=all'))
+    expect(router.state.historyAction).toBe('PUSH')
+
+    await router.navigate(-1)
+    expect(await screen.findByRole('tab', { selected: true, name: 'Escalated' })).toBeInTheDocument()
+    await router.navigate(-1)
+    expect(await screen.findByRole('tab', { selected: true, name: 'Unassigned' })).toBeInTheDocument()
+  })
+
+  it('adds an entry for a status change, and Back undoes it', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.selectOptions(await screen.findByLabelText('Status'), 'In progress')
+    await waitFor(() => expect(router.state.location.search).toContain('status=in_progress'))
+    expect(router.state.historyAction).toBe('PUSH')
+
+    await router.navigate(-1)
+    await waitFor(() => expect(screen.getByLabelText('Status')).toHaveValue(''))
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('adds nothing when the tab or status that is already chosen is chosen again', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.click(await screen.findByRole('tab', { name: 'Unassigned' }))
+    await user.selectOptions(screen.getByLabelText('Status'), 'Any status')
+    await sleep(100)
+    expect(router.state.historyAction).toBe('POP')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('adds an entry for "Clear filters", and Back restores the filters', async () => {
+    const { user, router } = renderApp('/app/acme?queue=all&status=open&q=zzz', withList(setup(), page([])))
+    await user.click(await screen.findByRole('button', { name: 'Clear filters' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?queue=all'))
+    expect(router.state.historyAction).toBe('PUSH')
+    expect(searchBox()).toHaveValue('')
+
+    await router.navigate(-1)
+    await waitFor(() => expect(searchBox()).toHaveValue('zzz'))
+    expect(screen.getByLabelText('Status')).toHaveValue('open')
+  })
+
+  it('keeps a deletion made right after the search was written: the box is not refilled from the URL', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    await user.clear(searchBox()) // at once: the page may not have shown the new URL yet
+    expect(searchBox()).toHaveValue('')
+    await waitFor(() => expect(qOf(router)).toBeNull())
+    await sleep(450)
+    expect(searchBox()).toHaveValue('')
+    expect(qOf(router)).toBeNull()
+  })
+
+  it('keeps a character typed right after the search was written', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    await user.type(searchBox(), 's')
+    await waitFor(() => expect(qOf(router)).toBe('Refunds'))
+    expect(searchBox()).toHaveValue('Refunds')
+  })
+
+  it('shows the right box text the moment the router changes, with no waiting: Back and Forward right after the search appears', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    expect(searchBox()).toHaveValue('') // asserted at once: no waitFor, no sleep
+    expect(router.state.location.search).toBe('')
+    await act(async () => {
+      await router.navigate(1)
+    })
+    expect(searchBox()).toHaveValue('Refund')
+    expect(qOf(router)).toBe('Refund')
+  })
+
+  it('follows the URL when several URLs arrive before the page has rendered any of them', async () => {
+    const { router } = renderApp('/app/acme', withList(setup(), page([])))
+    await screen.findByLabelText('Search subjects')
+    await act(async () => {
+      await router.navigate('/app/acme?queue=unassigned&q=Alpha')
+      await router.navigate('/app/acme?queue=unassigned&q=Beta')
+    })
+    expect(searchBox()).toHaveValue('Beta')
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    expect(searchBox()).toHaveValue('Alpha')
+  })
+
+  it('drops a search that is still being typed when the URL changes to something else', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await act(async () => {
+      await router.navigate('/app/acme?queue=unassigned&q=Other')
+    })
+    expect(searchBox()).toHaveValue('Other')
+  })
+
+  it('does not write an older tab back when another tab is chosen while a search is still being typed', async () => {
+    const { user, router } = renderApp('/app/acme', withList(setup(), page([])))
+    await user.type(await screen.findByLabelText('Search subjects'), 'Refund')
+    await user.click(screen.getByRole('tab', { name: 'All' })) // within the 300 ms delay
+    await waitFor(() => expect(qOf(router)).toBe('Refund'))
+    expect(new URLSearchParams(router.state.location.search).get('queue')).toBe('all')
+    expect(screen.getByRole('tab', { selected: true, name: 'All' })).toBeInTheDocument()
   })
 })

@@ -1,5 +1,7 @@
-// The staff queue's filters live in the URL (`?queue=mine&status=open&q=refund`): Back and Forward
-// work and a link can be shared, and nothing is stored in the browser. Whatever the URL holds is
+// The staff queue's filters live in the URL (`?queue=mine&status=open&q=refund`): a link can be shared,
+// and nothing is stored in the browser. Changing the tab or the status, "Clear filters" and the start of
+// a search each add a history entry; refining or clearing a search replaces its entry, so one Back
+// undoes a whole search. Back, Forward and pasted links are read from the URL. Whatever the URL holds is
 // checked against the shared lists, so a hand-edited address cannot send an unknown value to the API.
 import { TICKET_QUEUE_VALUES, TICKET_STATUS_VALUES, type TicketQueueValue, type TicketStatusValue } from '@resolveai/validation'
 
