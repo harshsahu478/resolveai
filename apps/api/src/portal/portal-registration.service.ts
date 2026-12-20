@@ -1,11 +1,7 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type Database, registerCustomerBySlug } from '@resolveai/database';
+import type { PortalRegistrationResponse } from '@resolveai/validation';
 import { DATABASE } from '../database/database.constants.js';
-
-export interface PortalRegistrationResponse {
-  readonly organization: { readonly id: string; readonly name: string; readonly slug: string };
-  readonly role: 'customer';
-}
 
 export interface PortalRegistrationResult {
   /** True for a new membership (201), false when the caller already was a Customer there (200). */

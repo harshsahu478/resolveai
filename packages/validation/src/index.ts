@@ -56,6 +56,7 @@ export type {
   MembershipRoleName,
   MessageVisibility,
   OrganizationSummary,
+  PortalRegistrationResponse,
   SessionResponse,
   SignUpResponse,
   StaffAssignee,
@@ -69,5 +70,6 @@ export type {
   StaffTicketMessageResult,
   StaffTicketPage,
   StaffTicketSummary,
+  TenantContextResponse,
   VerifyEmailResponse,
 } from './responses.js';
