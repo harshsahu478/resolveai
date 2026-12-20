@@ -4,6 +4,7 @@ import { FormAlert } from '../auth/form-fields.tsx'
 import { useSession, useSignOut } from '../auth/session.ts'
 import { OrganizationChooser } from '../organizations/organization-chooser.tsx'
 import { useTenant } from '../organizations/organizations.ts'
+import { PortalTicketList } from '../portal/portal-ticket-list.tsx'
 import { TicketQueue } from '../tickets/ticket-queue.tsx'
 
 // The router shell (FE-2) with the sign-in state (FE-3). The workspace and portal pages are still
@@ -91,6 +92,7 @@ export function PortalPage() {
       <p className="mt-2 text-slate-600">
         {organization.name} <span className="font-mono">{organization.slug}</span>
       </p>
+      <PortalTicketList slug={organization.slug} />
     </section>
   )
 }
