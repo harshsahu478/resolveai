@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.12 |
+| Version | 1.13 |
 | Status | Recommended zero-cost portfolio-demo baseline |
-| Date | 2026-12-19 |
+| Date | 2026-12-20 |
 | Product source of truth | `PRD.md` v1.0 |
 | Supersedes | `ARCHITECTURE_v0.2.md` and older architecture drafts where this document explicitly finalizes or clarifies a decision |
 | Architecture style | Modular monolith in a pnpm monorepo; separately runnable web, API and worker applications |
@@ -1225,7 +1225,7 @@ Email/chat channels, connectors, hybrid retrieval/reranking, organization memory
 The architecture and core technology choices are finalized. The following are environment- or vendor-specific selections and must be recorded before the relevant milestone; they do not justify changing the architecture:
 
 1. **Auth integration configuration:** Supabase Auth is selected (ADR-20). Implement server-side JWT verification and keep organization membership/role authorization in ResolveAI's own tables. Close the open "Verify" items in §6.3 (the `token_hash` single-use check and sign-in for an unconfirmed account are done on the local stack, see §6.3 "Adapter (M2-5)"; the hosted project still needs them): the AUTH-2 design choice (app-owned reset token vs. an API-enforced window), because Supabase's single email-link expiry can't give both 24 h (AUTH-1) and 1 h (AUTH-2); the `auth.sessions` read grant for the `session_id` revocation check; Supabase client-IP forwarding (`Sb-Forwarded-For`, secret key) for rate limits; the reset response for an unknown email. Already checked against Supabase docs: bcrypt hashing, the single expiry setting, refresh-token-only revocation, and obfuscated `signUp` responses.
-2. **Same-site web/API deployment (blocks secure cookies in the demo):** the default `*.pages.dev` and `*.onrender.com` hostnames have different registrable domains, so calls between them are cross-site and `SameSite=Lax` cookies would not be sent (different hostnames alone do not make requests cross-site; see §6.3). Choose topology A (same-origin reverse proxy) or B (custom domain with sibling subdomains plus a credentialed CORS allowlist) from §6.3, then verify it, including the trusted client-IP source for AUTH-3. Record its cost, if any. Do not weaken the cookie attributes to work around this.
+2. **Same-site web/API deployment (blocks secure cookies in the demo):** the default `*.pages.dev` and `*.onrender.com` hostnames have different registrable domains, so calls between them are cross-site and `SameSite=Lax` cookies would not be sent (different hostnames alone do not make requests cross-site; see §6.3). **Decided (FE-2): topology A**, the same-origin reverse proxy from §6.3: the browser talks to one origin, the frontend host forwards `/api/*` to the API, and the `__Host-` cookies belong to the frontend host, so no CORS is needed and the Origin and CSRF checks work as built. Development mirrors it: the Vite dev server proxies `/api` to the API, and `WEB_ORIGIN` is `http://localhost:5173`. Topology B was not chosen: it needs a registered domain and adds credentialed CORS. **Still to do before the demo deploy (a pre-deploy gate):** check that a Cloudflare Pages Function can do the forwarding within the free-tier limits, that it passes `Set-Cookie`, `Cookie`, `Origin` and `X-CSRF-Token` through unchanged and does not cache `/api/*`, and which header carries the trusted client IP for AUTH-3 (with the API's trusted-proxy hop count configured); verify it in the deployed demo. Record its cost, if any. Do not weaken the cookie attributes to work around this.
 3. **Generation model ID:** select a currently available Gemini free-tier model and pin it in environment configuration after evaluating quality and latency on the ResolveAI evaluation set.
 4. **Embedding dimensions:** use `gemini-embedding-001`; select and freeze the output dimension before the first vector migration, and record the re-embedding procedure.
 5. **Storage configuration:** Supabase Storage Free with private buckets and signed URLs behind the thin storage port (ADR-21).
@@ -1278,6 +1278,7 @@ If a future architecture change affects product behavior, data access, AI autono
 | 1.10 | 2026-12-18 | §11.2: append-only audit log design and its open items (see §20.10). PRD unchanged at v1.0. |
 | 1.11 | 2026-12-19 | §15.1/§16: Supabase CLI local stack now in place (Auth only); §6.3: adapter behaviour observed in M2-5; §18 item 1 narrowed (see §20.11). PRD unchanged at v1.0. |
 | 1.12 | 2026-12-19 | §7.2: `memberships.email` (display copy of the verified email); §11.2: DATA-2 note. PRD unchanged at v1.0. |
+| 1.13 | 2026-12-20 | §18 item 2: topology A decided (FE-2). PRD unchanged at v1.0. |
 
 ### 20.1 Version 1.1 change summary
 
