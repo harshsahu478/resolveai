@@ -6,12 +6,15 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 
 export function TicketRow({
   slug,
+  queueSearch,
   ticket,
   claiming,
   onClaim,
   linkRef,
 }: {
   slug: string
+  /** The queue's search string, so the ticket page can send the user back to the same tab and filters. */
+  queueSearch: string
   ticket: StaffTicketSummary
   claiming: boolean
   onClaim: (ticket: StaffTicketSummary) => void
@@ -24,7 +27,7 @@ export function TicketRow({
           <Link
             ref={linkRef}
             to={`/app/${slug}/tickets/${ticket.id}`}
-            state={{ reference: ticket.reference }}
+            state={{ queueSearch }}
             className={`font-mono text-sm text-blue-700 underline ${FOCUS}`}
           >
             {ticket.reference}
