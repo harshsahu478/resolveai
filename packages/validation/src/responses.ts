@@ -23,6 +23,16 @@ export interface SessionResponse {
   readonly csrfToken: string;
 }
 
+/** `POST /auth/sign-up`: the same answer whether or not the email is registered (AUTH-6). */
+export interface SignUpResponse {
+  readonly status: 'verification_sent';
+}
+
+/** `POST /auth/verify-email`: the email is confirmed; no session is created, the user signs in next. */
+export interface VerifyEmailResponse {
+  readonly status: 'verified';
+}
+
 // --- Organizations (M2-3) -----------------------------------------------------------------------
 
 export interface OrganizationSummary {

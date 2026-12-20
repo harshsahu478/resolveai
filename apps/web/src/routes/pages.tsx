@@ -1,11 +1,17 @@
-import { NavLink, Outlet, useParams } from 'react-router'
+import { Link, NavLink, Outlet, useParams } from 'react-router'
+import { describeAuthError } from '../auth/describe-error.ts'
+import { FormAlert } from '../auth/form-fields.tsx'
+import { useSession, useSignOut } from '../auth/session.ts'
 
-// Placeholders for the router shell (FE-2). Each real screen replaces one of these as it is built:
-// sign-in first, then the organization chooser, the staff queue and ticket detail, and the portal.
+// The router shell (FE-2) with the sign-in state (FE-3). The workspace and portal pages are still
+// placeholders: the organization chooser, the staff queue and ticket detail, and the portal replace
+// them one task at a time.
 // The route slug identifies the requested organization but proves nothing: the API checks the
 // signed-in user's membership on every request (ARCHITECTURE §5.2).
 
 export function RootLayout() {
+  const session = useSession()
+  const signOut = useSignOut()
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -13,7 +19,25 @@ export function RootLayout() {
           <NavLink to="/" className="text-lg font-semibold">
             ResolveAI
           </NavLink>
+          {session.data ? (
+            <div className="ml-auto flex items-center gap-3">
+              <span className="text-sm text-slate-600">Signed in</span>
+              <button
+                type="button"
+                disabled={signOut.isPending}
+                onClick={() => signOut.mutate()}
+                className="rounded border border-slate-300 px-3 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:text-slate-400"
+              >
+                {signOut.isPending ? 'Signing out…' : 'Sign out'}
+              </button>
+            </div>
+          ) : null}
         </nav>
+        {signOut.error ? (
+          <div className="mx-auto max-w-5xl px-4 pb-3">
+            <FormAlert {...describeAuthError(signOut.error, 'sign-out')} />
+          </div>
+        ) : null}
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">
         <Outlet />
@@ -23,10 +47,24 @@ export function RootLayout() {
 }
 
 export function HomePage() {
+  const session = useSession()
   return (
     <section>
       <h1 className="text-2xl font-semibold">ResolveAI</h1>
-      <p className="mt-2 text-slate-600">Support workspace for your organization. Sign-in arrives in the next step.</p>
+      <p className="mt-2 text-slate-600">Support workspace for your organization.</p>
+      {session.data ? (
+        <p className="mt-4 text-slate-700">You are signed in. Choosing an organization arrives in the next step.</p>
+      ) : null}
+      {session.data === null ? (
+        <p className="mt-4 space-x-4">
+          <Link to="/sign-in" className="text-blue-700 underline">
+            Sign in
+          </Link>
+          <Link to="/sign-up" className="text-blue-700 underline">
+            Create an account
+          </Link>
+        </p>
+      ) : null}
     </section>
   )
 }
