@@ -9,10 +9,10 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
-import { organizationSlugSchema } from '@resolveai/validation';
+import { organizationSlugSchema, type PortalRegistrationResponse } from '@resolveai/validation';
 import type { Request, Response } from 'express';
 import { IDENTITY_RESOLVER, type IdentityResolver } from '../common/identity.js';
-import { type PortalRegistrationResponse, PortalRegistrationService } from './portal-registration.service.js';
+import { PortalRegistrationService } from './portal-registration.service.js';
 
 /**
  * POST /api/v1/portal/:orgSlug/registration (M2-4; PRD AUTH-4, CUS-1, D9).

@@ -1,7 +1,9 @@
-import { Link, NavLink, Outlet, useParams } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import { describeAuthError } from '../auth/describe-error.ts'
 import { FormAlert } from '../auth/form-fields.tsx'
 import { useSession, useSignOut } from '../auth/session.ts'
+import { OrganizationChooser } from '../organizations/organization-chooser.tsx'
+import { useTenant } from '../organizations/organizations.ts'
 
 // The router shell (FE-2) with the sign-in state (FE-3). The workspace and portal pages are still
 // placeholders: the organization chooser, the staff queue and ticket detail, and the portal replace
@@ -48,13 +50,11 @@ export function RootLayout() {
 
 export function HomePage() {
   const session = useSession()
+  if (session.data) return <OrganizationChooser />
   return (
     <section>
       <h1 className="text-2xl font-semibold">ResolveAI</h1>
       <p className="mt-2 text-slate-600">Support workspace for your organization.</p>
-      {session.data ? (
-        <p className="mt-4 text-slate-700">You are signed in. Choosing an organization arrives in the next step.</p>
-      ) : null}
       {session.data === null ? (
         <p className="mt-4 space-x-4">
           <Link to="/sign-in" className="text-blue-700 underline">
@@ -70,24 +70,24 @@ export function HomePage() {
 }
 
 export function StaffWorkspacePage() {
-  const { orgSlug } = useParams()
+  const { organization, role } = useTenant()
   return (
     <section>
       <h1 className="text-2xl font-semibold">Staff workspace</h1>
       <p className="mt-2 text-slate-600">
-        Organization: <span className="font-mono">{orgSlug}</span>
+        {organization.name} <span className="font-mono">{organization.slug}</span> · {role}
       </p>
     </section>
   )
 }
 
 export function PortalPage() {
-  const { orgSlug } = useParams()
+  const { organization } = useTenant()
   return (
     <section>
       <h1 className="text-2xl font-semibold">Customer portal</h1>
       <p className="mt-2 text-slate-600">
-        Organization: <span className="font-mono">{orgSlug}</span>
+        {organization.name} <span className="font-mono">{organization.slug}</span>
       </p>
     </section>
   )

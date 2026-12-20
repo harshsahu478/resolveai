@@ -60,6 +60,20 @@ export function signedOut(fake: FakeApi): FakeApi {
   )
 }
 
+/** The visitor is a member of the organization at `slug`: its context route answers 200 (what `RequireMembership` asks). */
+export function inOrganization(
+  fake: FakeApi,
+  kind: 'staff' | 'customer',
+  slug: string,
+  options: { name?: string; role?: string } = {},
+): FakeApi {
+  const area = kind === 'staff' ? 'app' : 'portal'
+  const role = options.role ?? (kind === 'staff' ? 'admin' : 'customer')
+  return fake.on(`GET /${area}/${slug}/context`, () =>
+    json(200, { organization: { id: `org-${slug}`, name: options.name ?? 'Acme Support', slug }, role }),
+  )
+}
+
 /** The visitor has a session. */
 export function signedIn(fake: FakeApi, userId = 'user-1', csrfToken = 'csrf-1'): FakeApi {
   return fake.on('GET /auth/session', () => json(200, { user: { id: userId }, csrfToken }))

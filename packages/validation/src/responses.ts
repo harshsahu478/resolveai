@@ -46,6 +46,18 @@ export interface CreatedOrganizationResponse {
   readonly role: 'admin';
 }
 
+/** `POST /api/v1/portal/:orgSlug/registration`: 201 for a new Customer membership, 200 if already one. */
+export interface PortalRegistrationResponse {
+  readonly organization: OrganizationSummary;
+  readonly role: 'customer';
+}
+
+/** `GET /api/v1/app/:orgSlug/context` and `/portal/:orgSlug/context`: the verified organization and the caller's role. */
+export interface TenantContextResponse {
+  readonly organization: OrganizationSummary;
+  readonly role: MembershipRoleName;
+}
+
 /** One chooser entry. `kind` tells the web app whether to link to /app or /portal. */
 export interface MembershipEntry {
   readonly organization: OrganizationSummary;

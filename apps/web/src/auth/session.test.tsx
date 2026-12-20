@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { createFakeApi, json, signedIn, signedOut } from '../test/fake-api.ts'
+import { createFakeApi, inOrganization, json, signedIn, signedOut } from '../test/fake-api.ts'
 import { renderApp } from '../test/render-app.tsx'
 
 describe('session restore on load (GET /auth/session)', () => {
@@ -55,7 +55,7 @@ describe('an outage while restoring', () => {
     ['a 503', () => json(503, { statusCode: 503, message: 'Authentication is not available' })],
     ['a network failure', () => Promise.reject(new TypeError('Failed to fetch'))],
   ])('on a guarded page, %s shows a retry, not a redirect to sign-in, and Try again recovers', async (_name, failure) => {
-    const fake = createFakeApi().on('GET /auth/session', failure, () => json(200, { user: { id: 'user-1' }, csrfToken: 'csrf-1' }))
+    const fake = inOrganization(createFakeApi(), 'staff', 'acme').on('GET /auth/session', failure, () => json(200, { user: { id: 'user-1' }, csrfToken: 'csrf-1' }))
     const { user, router } = renderApp('/app/acme', fake)
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/app/acme')
