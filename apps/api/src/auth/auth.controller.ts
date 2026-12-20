@@ -4,9 +4,11 @@ import {
   type SignInRequest,
   signInRequestSchema,
   type SignUpRequest,
+  type SignUpResponse,
   signUpRequestSchema,
   type VerifyEmailRequest,
   verifyEmailRequestSchema,
+  type VerifyEmailResponse,
 } from '@resolveai/validation';
 import type { Request, Response } from 'express';
 import { IDENTITY_RESOLVER, type IdentityResolver } from '../common/identity.js';
@@ -28,7 +30,7 @@ export class AuthController {
   @Post('sign-up')
   @HttpCode(202)
   @Csrf('origin-only')
-  async signUp(@Body({ schema: signUpRequestSchema }) body: SignUpRequest): Promise<{ status: 'verification_sent' }> {
+  async signUp(@Body({ schema: signUpRequestSchema }) body: SignUpRequest): Promise<SignUpResponse> {
     await this.auth.signUp(body.email, body.password);
     return { status: 'verification_sent' };
   }
@@ -36,7 +38,7 @@ export class AuthController {
   @Post('verify-email')
   @HttpCode(200)
   @Csrf('origin-only')
-  async verifyEmail(@Body({ schema: verifyEmailRequestSchema }) body: VerifyEmailRequest): Promise<{ status: 'verified' }> {
+  async verifyEmail(@Body({ schema: verifyEmailRequestSchema }) body: VerifyEmailRequest): Promise<VerifyEmailResponse> {
     await this.auth.verifyEmail(body.tokenHash, body.type);
     return { status: 'verified' };
   }

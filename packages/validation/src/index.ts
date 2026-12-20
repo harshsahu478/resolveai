@@ -57,6 +57,7 @@ export type {
   MessageVisibility,
   OrganizationSummary,
   SessionResponse,
+  SignUpResponse,
   StaffAssignee,
   StaffAssigneeList,
   StaffAssignment,
@@ -68,4 +69,5 @@ export type {
   StaffTicketMessageResult,
   StaffTicketPage,
   StaffTicketSummary,
+  VerifyEmailResponse,
 } from './responses.js';
